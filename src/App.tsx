@@ -21,6 +21,7 @@ import { PrintModal } from './components/PrintModal';
 import { StripeAutomationView } from './components/StripeAutomationView';
 import { TenantDrawer } from './components/TenantDrawer';
 import { UnitDrawer } from './components/UnitDrawer';
+import { supabase } from './supabaseClient';
 import {
   Bill,
   BillComputed,
@@ -140,64 +141,53 @@ export default function App() {
     }
   }, [fetchInitialState, showToast]);
 
-  // Real-time WebSocket connection for instant updates across departments
+  // Realtime ledger sync across departments via Supabase Realtime.
+  // The server writes the whole ledger as one row after every mutation;
+  // we diff transaction lists against the previous state to surface toasts.
+  const prevLedgerRef = useRef<LedgerState | null>(null);
   useEffect(() => {
-    let socket: WebSocket | null = null;
-    let reconnectTimer: number | null = null;
-    let disposed = false;
+    prevLedgerRef.current = ledger;
+  }, [ledger]);
 
-    const connect = () => {
-      if (disposed) return;
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      socket = new WebSocket(`${proto}//${window.location.host}/ws`);
+  useEffect(() => {
+    const client = supabase;
+    if (!client) {
+      setWsConnected(false);
+      return;
+    }
 
-      socket.onopen = () => {
-        setWsConnected(true);
-      };
+    const channel = client
+      .channel('ledger_state_changes')
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'ledger_state', filter: 'id=eq.1' },
+        (payload) => {
+          const nextState = (payload.new as { state?: LedgerState } | undefined)?.state;
+          if (!nextState) return;
 
-      socket.onmessage = (evt) => {
-        try {
-          const msg = JSON.parse(evt.data);
-          if (msg.payload?.state) {
-            setLedger(msg.payload.state);
+          const prevTxns = prevLedgerRef.current?.transactions ?? [];
+          const newCount = nextState.transactions.length - prevTxns.length;
+          if (newCount > 0) {
+            for (const t of nextState.transactions.slice(0, newCount)) {
+              if (t.type === 'payment') {
+                showToast(
+                  `Real-time ${t.method}: ${formatPHP(t.amount)} settled for ${t.department} (${t.displayCode || t.unitCode})`
+                );
+              } else {
+                showToast(`Department payout released: ${formatPHP(t.amount)} → ${t.department}`);
+              }
+            }
           }
-          if (msg.payload?.stripe) {
-            setStripeStatus(msg.payload.stripe);
-          }
-          if (msg.event === 'transaction:created' && msg.payload?.transaction) {
-            const t = msg.payload.transaction;
-            showToast(
-              `Real-time ${t.method}: ${formatPHP(t.amount)} settled for ${t.department} (${t.displayCode || t.unitCode})`
-            );
-          } else if (msg.event === 'payout:executed' && msg.payload?.transaction) {
-            const p = msg.payload.transaction;
-            showToast(
-              `Department payout released: ${formatPHP(p.amount)} → ${p.department}`
-            );
-          }
-        } catch {
-          // ignore malformed frames
+
+          setLedger(nextState);
         }
-      };
-
-      socket.onclose = () => {
-        setWsConnected(false);
-        if (!disposed) {
-          reconnectTimer = window.setTimeout(connect, 2500);
-        }
-      };
-
-      socket.onerror = () => {
-        socket?.close();
-      };
-    };
-
-    connect();
+      )
+      .subscribe((status) => {
+        setWsConnected(status === 'SUBSCRIBED');
+      });
 
     return () => {
-      disposed = true;
-      if (reconnectTimer) window.clearTimeout(reconnectTimer);
-      socket?.close();
+      client.removeChannel(channel);
     };
   }, [showToast]);
 

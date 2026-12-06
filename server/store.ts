@@ -1,5 +1,4 @@
-import fs from 'fs';
-import path from 'path';
+import { createClient } from '@supabase/supabase-js';
 import {
   Bill,
   computeBill,
@@ -14,8 +13,18 @@ import {
   Unit,
 } from '../src/types.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const STORE_PATH = path.join(DATA_DIR, 'ledger.json');
+function getSupabaseAdmin() {
+  const url = process.env.SUPABASE_URL?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !serviceRoleKey) {
+    throw new Error(
+      'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set to persist the ledger.'
+    );
+  }
+  return createClient(url, serviceRoleKey, {
+    auth: { persistSession: false },
+  });
+}
 
 function createInitialSeed(): LedgerState {
   const departments: DepartmentConfig[] = [
@@ -426,42 +435,39 @@ function createInitialSeed(): LedgerState {
 }
 
 class LedgerStore {
-  private state: LedgerState;
+  private state: LedgerState = createInitialSeed();
+  private initialized = false;
 
-  constructor() {
-    this.state = this.load();
+  /**
+   * Loads the ledger from Supabase into memory. Must be awaited once before
+   * the store is used; seeds the row on first run. Business-logic mutators
+   * below only touch the in-memory copy — call `flush()` to persist.
+   */
+  async init(): Promise<void> {
+    if (this.initialized) return;
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from('ledger_state')
+      .select('state')
+      .eq('id', 1)
+      .maybeSingle();
+    if (error) throw error;
+    if (data) {
+      this.state = data.state as LedgerState;
+    } else {
+      this.state = createInitialSeed();
+      await this.flush();
+    }
+    this.initialized = true;
   }
 
-  private load(): LedgerState {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    if (!fs.existsSync(STORE_PATH)) {
-      const seed = createInitialSeed();
-      this.writeFileAtomic(seed);
-      return seed;
-    }
-    try {
-      const raw = fs.readFileSync(STORE_PATH, 'utf-8');
-      return JSON.parse(raw) as LedgerState;
-    } catch {
-      const seed = createInitialSeed();
-      this.writeFileAtomic(seed);
-      return seed;
-    }
-  }
-
-  private writeFileAtomic(data: LedgerState) {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    const tmpPath = `${STORE_PATH}.tmp`;
-    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf-8');
-    fs.renameSync(tmpPath, STORE_PATH);
-  }
-
-  private save() {
-    this.writeFileAtomic(this.state);
+  /** Persists the current in-memory state to Supabase (triggers Realtime). */
+  async flush(): Promise<void> {
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase
+      .from('ledger_state')
+      .upsert({ id: 1, state: this.state, updated_at: new Date().toISOString() });
+    if (error) throw error;
   }
 
   getState(): LedgerState {
@@ -475,7 +481,6 @@ class LedgerStore {
     const dept = this.state.departments.find((d) => d.id === id);
     if (!dept) return null;
     Object.assign(dept, patch);
-    this.save();
     return dept;
   }
 
@@ -491,7 +496,6 @@ class LedgerStore {
     if (typeof patch.notes === 'string') {
       unit.notes = patch.notes;
     }
-    this.save();
     return unit;
   }
 
@@ -534,7 +538,6 @@ class LedgerStore {
             newUnit.tenantId = existing.id;
           }
         }
-        this.save();
         return existing;
       }
     }
@@ -562,7 +565,6 @@ class LedgerStore {
     }
 
     this.state.tenants.push(newTenant);
-    this.save();
     return newTenant;
   }
 
@@ -632,7 +634,6 @@ class LedgerStore {
 
     this.state.settings.defaultElectricRate = electricRate;
     this.state.settings.defaultWaterRate = waterRate;
-    this.save();
     return { created, monthLabel };
   }
 
@@ -682,7 +683,6 @@ class LedgerStore {
     if (typeof patch.stripeSessionId === 'string') bill.stripeSessionId = patch.stripeSessionId;
 
     bill.updatedAt = new Date().toISOString();
-    this.save();
     return bill;
   }
 
@@ -789,7 +789,6 @@ class LedgerStore {
       this.state.transactions.unshift(autoPayoutTxn);
     }
 
-    this.save();
     return { bill, paymentTxn, autoPayoutTxn };
   }
 
@@ -832,7 +831,6 @@ class LedgerStore {
     };
 
     this.state.transactions.unshift(txn);
-    this.save();
     return txn;
   }
 
@@ -847,7 +845,6 @@ class LedgerStore {
         bill.updatedAt = new Date().toISOString();
       }
     }
-    this.save();
     return true;
   }
 }

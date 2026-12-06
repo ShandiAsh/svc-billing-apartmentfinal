@@ -62,7 +62,7 @@ export const StripeAutomationView: React.FC<StripeAutomationViewProps> = ({
       } else {
         await onTriggerSandboxWebhook(targetId);
         setMessage(
-          'Sandbox Stripe webhook processed. Department report and payout ledger updated via WebSocket.'
+          'Sandbox Stripe webhook processed. Department report and payout ledger updated in real time.'
         );
       }
     } catch (err) {
