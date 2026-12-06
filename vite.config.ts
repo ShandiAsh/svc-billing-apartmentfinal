@@ -3,12 +3,49 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        includeAssets: ['icons/apple-touch-icon.png'],
+        manifest: {
+          name: 'SVC Billing & Payouts',
+          short_name: 'SVC Billing',
+          description:
+            'Automated departmental billing, Stripe payments & payouts, real-time transaction reporting, and printable receipt slips.',
+          start_url: '/',
+          display: 'standalone',
+          background_color: '#f8fafc',
+          theme_color: '#0f172a',
+          icons: [
+            {src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png'},
+            {src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png'},
+            {
+              src: '/icons/icon-maskable-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          // This app is a live financial ledger (Supabase-backed + Realtime
+          // sync) — never let the SPA shell fallback or the service worker
+          // serve a cached response for API calls.
+          navigateFallbackDenylist: [/^\/api\//],
+          runtimeCaching: [
+            {
+              urlPattern: /^\/api\//,
+              handler: 'NetworkOnly',
+            },
+          ],
+        },
+      }),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
