@@ -512,16 +512,9 @@ class LedgerStore {
 
     let dept = this.state.departments.find((d) => d.id === department);
     if (!dept) {
-      const baseCode =
-        department.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'NEW';
-      let deptCode = `DEPT-${baseCode}`;
-      let suffix = 2;
-      while (this.state.departments.some((d) => d.code === deptCode)) {
-        deptCode = `DEPT-${baseCode}${suffix++}`;
-      }
       dept = {
         id: department,
-        code: deptCode,
+        code: this.nextDepartmentCode(department),
         payoutMode: 'manual',
         stripeDestinationId: '',
         bankAccountLabel: '',
@@ -545,6 +538,103 @@ class LedgerStore {
     };
     this.state.units.push(unit);
     return unit;
+  }
+
+  private nextDepartmentCode(name: string): string {
+    const baseCode = name.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'NEW';
+    let deptCode = `DEPT-${baseCode}`;
+    let suffix = 2;
+    while (this.state.departments.some((d) => d.code === deptCode)) {
+      deptCode = `DEPT-${baseCode}${suffix++}`;
+    }
+    return deptCode;
+  }
+
+  addDepartment(input: {
+    name: string;
+    code?: string;
+    managerName?: string;
+    bankAccountLabel?: string;
+    payoutMode?: 'instant' | 'daily_batch' | 'manual';
+    unitCount?: number;
+    unitPrefix?: string;
+    monthlyRent?: number;
+    defaultParkingFee?: number;
+  }): { department: DepartmentConfig; unitsCreated: Unit[] } {
+    const name = input.name?.trim() || '';
+    if (!name) {
+      throw new Error('Floor / building name is required.');
+    }
+    const exists = this.state.departments.some(
+      (d) => d.id.toLowerCase() === name.toLowerCase()
+    );
+    if (exists) {
+      throw new Error(`"${name}" already exists.`);
+    }
+
+    const rawPrefix = (
+      input.unitPrefix?.trim() ||
+      name
+        .replace(/[^a-zA-Z0-9]+/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .map((w) => (/^\d/.test(w) ? w.replace(/[^0-9a-zA-Z]/g, '').slice(0, 2) : w[0]))
+        .join('')
+    )
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 6) || 'FL';
+
+    const code = input.code?.trim().toUpperCase() || `DEPT-${rawPrefix}`;
+
+    const department: DepartmentConfig = {
+      id: name,
+      code,
+      payoutMode:
+        input.payoutMode && ['instant', 'daily_batch', 'manual'].includes(input.payoutMode)
+          ? input.payoutMode
+          : 'instant',
+      stripeDestinationId: '',
+      bankAccountLabel: input.bankAccountLabel?.trim() || `SVC ${name} Settlement`,
+      autoDeductStripeFee: true,
+      managerName: input.managerName?.trim() || 'Property Desk',
+    };
+
+    this.state.departments.push(department);
+
+    const count = Math.min(30, Math.max(0, Math.floor(Number(input.unitCount) || 0)));
+    const rent = Math.max(0, Number(input.monthlyRent) || 0);
+    const parking = Math.max(0, Number(input.defaultParkingFee) || 0);
+    const unitsCreated: Unit[] = [];
+
+    let num = 1;
+    for (let i = 0; i < count; i++) {
+      let unitCode = `${rawPrefix}${num}`;
+      while (
+        this.state.units.some(
+          (u) => u.code.toLowerCase() === unitCode.toLowerCase() || u.id === `unit_${unitCode}`
+        )
+      ) {
+        num++;
+        unitCode = `${rawPrefix}${num}`;
+      }
+      const unit: Unit = {
+        id: `unit_${unitCode}`,
+        code: unitCode,
+        displayCode: `${rawPrefix}-${num}`,
+        label: `${name} ${num}`,
+        department: name,
+        monthlyRent: rent,
+        defaultParkingFee: parking,
+        notes: '',
+        tenantId: null,
+      };
+      this.state.units.push(unit);
+      unitsCreated.push(unit);
+      num++;
+    }
+
+    return { department, unitsCreated };
   }
 
   upsertTenant(input: {

@@ -19,6 +19,7 @@ export type PayoutMode = 'instant' | 'daily_batch' | 'manual';
 export interface DepartmentConfig {
   id: DepartmentName;
   code: string;
+  kind?: 'Floor' | 'Building';
   payoutMode: PayoutMode;
   stripeDestinationId: string;
   bankAccountLabel: string;

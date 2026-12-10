@@ -17,6 +17,7 @@ import {
 import { BillDrawer } from './components/BillDrawer';
 import { SVC_LOGO_URL } from './components/BillingSlip';
 import { DepartmentReportsView } from './components/DepartmentReportsView';
+import { FloorBuildingDrawer } from './components/FloorDrawer';
 import { PrintModal } from './components/PrintModal';
 import { StripeAutomationView } from './components/StripeAutomationView';
 import { TenantDrawer } from './components/TenantDrawer';
@@ -32,6 +33,7 @@ import {
   formatPHP,
   LedgerState,
   PaymentMethod,
+  PayoutMode,
   StripeStatus,
   Tenant,
   Unit,
@@ -80,6 +82,8 @@ export default function App() {
   const [editingTenant, setEditingTenant] = useState<Tenant | null | undefined>(
     undefined
   );
+  const [addingFloorBuilding, setAddingFloorBuilding] = useState(false);
+  const floorUnitResolverRef = useRef<((unit: Unit | null) => void) | null>(null);
   const [printTargets, setPrintTargets] = useState<{
     title: string;
     bills: BillComputed[];
@@ -357,24 +361,49 @@ export default function App() {
     if (data.state) setLedger(data.state);
   };
 
-  const handleCreateUnit = async (input: {
+  const handleAddFloorBuilding = async (input: {
+    name: string;
     code: string;
-    department: string;
+    managerName: string;
+    bankAccountLabel: string;
+    payoutMode: PayoutMode;
+    unitCount: number;
+    unitPrefix: string;
     monthlyRent: number;
     defaultParkingFee: number;
-  }): Promise<Unit> => {
-    const res = await fetch('/api/units', {
+  }) => {
+    const res = await fetch('/api/departments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || 'Failed to add floor/unit');
+      throw new Error(data.error || 'Unable to add floor / building');
     }
     if (data.state) setLedger(data.state);
-    return data.unit as Unit;
+    const createdCount = data.unitsCreated?.length || data.units?.length || 0;
+    showToast(
+      createdCount > 0
+        ? `Added ${data.department.id} with ${createdCount} unit${createdCount === 1 ? '' : 's'}.`
+        : `Added ${data.department.id}.`
+    );
+    // If opened from the tenant form, hand back the first new vacant unit
+    floorUnitResolverRef.current?.(data.unitsCreated?.[0] ?? data.units?.[0] ?? null);
+    floorUnitResolverRef.current = null;
   };
+
+  const handleFloorDrawerClose = () => {
+    setAddingFloorBuilding(false);
+    floorUnitResolverRef.current?.(null);
+    floorUnitResolverRef.current = null;
+  };
+
+  const handleOpenFloorDrawerForTenant = (): Promise<Unit | null> =>
+    new Promise<Unit | null>((resolve) => {
+      floorUnitResolverRef.current = resolve;
+      setAddingFloorBuilding(true);
+    });
 
   const handleUpdateDepartment = async (
     id: DepartmentName,
@@ -738,14 +767,27 @@ export default function App() {
               )}
 
               {(activeTab === 'units' || activeTab === 'tenants') && (
-                <button
-                  type="button"
-                  onClick={() => setEditingTenant(null)}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#282366] hover:bg-[#1f1b52] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  Add tenant
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      floorUnitResolverRef.current = null;
+                      setAddingFloorBuilding(true);
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Building2 className="w-4 h-4 text-[#282366]" />
+                    Add floor / building
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTenant(null)}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#282366] hover:bg-[#1f1b52] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Add tenant
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -1106,8 +1148,13 @@ export default function App() {
                 return (
                   <div key={dept} className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                      <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase inline-flex items-center gap-2">
                         {dept}
+                        {deptConfig.kind && (
+                          <span className="normal-case tracking-normal font-medium text-slate-400">
+                            · {deptConfig.kind}
+                          </span>
+                        )}
                       </h2>
                       <span className="text-xs text-slate-400">
                         {deptUnits.length} units
@@ -1274,7 +1321,14 @@ export default function App() {
           units={ledger.units}
           onClose={() => setEditingTenant(undefined)}
           onSave={handleSaveTenant}
-          onAddUnit={handleCreateUnit}
+          onAddFloorRequest={handleOpenFloorDrawerForTenant}
+        />
+      )}
+
+      {addingFloorBuilding && (
+        <FloorBuildingDrawer
+          onClose={handleFloorDrawerClose}
+          onSave={handleAddFloorBuilding}
         />
       )}
 

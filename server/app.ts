@@ -1,4 +1,4 @@
-import express, { Request, Response } from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import Stripe from 'stripe';
 import { store } from './store.ts';
 import { computeBill, DepartmentName, PaymentMethod } from '../src/types.ts';
@@ -37,6 +37,19 @@ function resolveAppOrigin(req: Request): string {
   return `${proto}://${host}`;
 }
 
+type AsyncRouteHandler = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => Promise<unknown>;
+
+/** Express 4 does not forward rejected promises from async handlers; wrap them. */
+function asyncHandler(fn: AsyncRouteHandler) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    fn(req, res, next).catch(next);
+  };
+}
+
 function csvSafeCell(value: string | number | boolean | undefined | null): string {
   const raw = String(value ?? '');
   const escaped = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
@@ -58,7 +71,7 @@ export async function buildApp(): Promise<express.Express> {
   app.post(
     '/api/stripe/webhook',
     express.raw({ type: 'application/json' }),
-    async (req: Request, res: Response) => {
+    asyncHandler(async (req: Request, res: Response) => {
       const stripe = getStripeClient();
       const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
       const sig = req.headers['stripe-signature'];
@@ -118,7 +131,7 @@ export async function buildApp(): Promise<express.Express> {
       }
 
       return res.json({ received: true });
-    }
+    })
   );
 
   // JSON parser for all remaining routes
@@ -136,8 +149,20 @@ export async function buildApp(): Promise<express.Express> {
     res.json(getStripeStatus());
   });
 
+  // Create a floor/building (department) with payout details + initial vacant units
+  app.post('/api/departments', asyncHandler(async (req: Request, res: Response) => {
+    try {
+      const result = store.addDepartment(req.body || {});
+      await store.flush();
+      return res.status(201).json({ ...result, state: store.getState() });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to add floor / building';
+      return res.status(400).json({ error: msg });
+    }
+  }));
+
   // Update department automation rules
-  app.patch('/api/departments/:id', async (req: Request, res: Response) => {
+  app.patch('/api/departments/:id', asyncHandler(async (req: Request, res: Response) => {
     const deptId = decodeURIComponent(req.params.id) as DepartmentName;
     if (!store.getState().departments.some((d) => d.id === deptId)) {
       return res.status(400).json({ error: 'Invalid department' });
@@ -160,10 +185,10 @@ export async function buildApp(): Promise<express.Express> {
     if (!updated) return res.status(404).json({ error: 'Department not found' });
     await store.flush();
     res.json({ department: updated, state: store.getState() });
-  });
+  }));
 
   // Create a unit (adds the floor/department first when it does not exist yet)
-  app.post('/api/units', async (req: Request, res: Response) => {
+  app.post('/api/units', asyncHandler(async (req: Request, res: Response) => {
     const { code, department, monthlyRent, defaultParkingFee } = req.body || {};
     const rent = Number(monthlyRent);
     const parking = Number(defaultParkingFee);
@@ -185,18 +210,18 @@ export async function buildApp(): Promise<express.Express> {
     if (!unit) return res.status(409).json({ error: 'A unit with that code already exists' });
     await store.flush();
     res.json({ unit, state: store.getState() });
-  });
+  }));
 
   // Update unit rent & notes
-  app.patch('/api/units/:id', async (req: Request, res: Response) => {
+  app.patch('/api/units/:id', asyncHandler(async (req: Request, res: Response) => {
     const unit = store.updateUnit(req.params.id, req.body || {});
     if (!unit) return res.status(404).json({ error: 'Unit not found' });
     await store.flush();
     res.json({ unit, state: store.getState() });
-  });
+  }));
 
   // Upsert tenant
-  app.post('/api/tenants', async (req: Request, res: Response) => {
+  app.post('/api/tenants', asyncHandler(async (req: Request, res: Response) => {
     const { id, fullName, unitId, contactNumber, email, moveInDate, status, notes } =
       req.body || {};
     if (typeof fullName !== 'string' || !fullName.trim()) {
@@ -214,10 +239,10 @@ export async function buildApp(): Promise<express.Express> {
     });
     await store.flush();
     res.json({ tenant, state: store.getState() });
-  });
+  }));
 
   // Generate bills for a month
-  app.post('/api/bills/generate', async (req: Request, res: Response) => {
+  app.post('/api/bills/generate', asyncHandler(async (req: Request, res: Response) => {
     const { month, electricRate, waterRate } = req.body || {};
     if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
       return res.status(400).json({ error: 'Valid month (YYYY-MM) is required' });
@@ -231,28 +256,28 @@ export async function buildApp(): Promise<express.Express> {
     );
     await store.flush();
     res.json({ ...result, state: store.getState() });
-  });
+  }));
 
   // Update a bill's readings / fees
-  app.patch('/api/bills/:id', async (req: Request, res: Response) => {
+  app.patch('/api/bills/:id', asyncHandler(async (req: Request, res: Response) => {
     const bill = store.updateBill(req.params.id, req.body || {});
     if (!bill) return res.status(404).json({ error: 'Bill not found' });
     await store.flush();
     res.json({ bill, state: store.getState() });
-  });
+  }));
 
   // Re-pull previous balance + meter readings from the unit's last bill
-  app.post('/api/bills/:id/refresh-previous', async (req: Request, res: Response) => {
+  app.post('/api/bills/:id/refresh-previous', asyncHandler(async (req: Request, res: Response) => {
     const bill = store.refreshPrevious(req.params.id);
     if (!bill) {
       return res.status(404).json({ error: 'No earlier bill found for this unit.' });
     }
     await store.flush();
     res.json({ bill, state: store.getState() });
-  });
+  }));
 
   // Record a manual / cash / bank / GCash payment
-  app.post('/api/payments', async (req: Request, res: Response) => {
+  app.post('/api/payments', asyncHandler(async (req: Request, res: Response) => {
     const { billId, amount, method, receivedBy, reference } = req.body || {};
     const numAmount = Number(amount);
     if (!billId || !Number.isFinite(numAmount) || numAmount <= 0) {
@@ -276,18 +301,18 @@ export async function buildApp(): Promise<express.Express> {
     if (!result) return res.status(404).json({ error: 'Bill not found' });
     await store.flush();
     res.json({ ...result, state: store.getState() });
-  });
+  }));
 
   // Delete a transaction (reverses payment on bill)
-  app.delete('/api/transactions/:id', async (req: Request, res: Response) => {
+  app.delete('/api/transactions/:id', asyncHandler(async (req: Request, res: Response) => {
     const ok = store.deleteTransaction(req.params.id);
     if (!ok) return res.status(404).json({ error: 'Transaction not found' });
     await store.flush();
     res.json({ ok: true, state: store.getState() });
-  });
+  }));
 
   // Create real Stripe Checkout Session for a bill
-  app.post('/api/stripe/checkout', async (req: Request, res: Response) => {
+  app.post('/api/stripe/checkout', asyncHandler(async (req: Request, res: Response) => {
     const stripe = getStripeClient();
     if (!stripe) {
       return res.status(400).json({
@@ -357,10 +382,10 @@ export async function buildApp(): Promise<express.Express> {
       const msg = err instanceof Error ? err.message : 'Stripe checkout error';
       return res.status(500).json({ error: 'STRIPE_API_ERROR', message: msg });
     }
-  });
+  }));
 
   // Verify returning Stripe Checkout Session and settle bill idempotently
-  app.post('/api/stripe/verify-session', async (req: Request, res: Response) => {
+  app.post('/api/stripe/verify-session', asyncHandler(async (req: Request, res: Response) => {
     const stripe = getStripeClient();
     const { sessionId } = req.body || {};
     if (!stripe || typeof sessionId !== 'string' || !sessionId.startsWith('cs_')) {
@@ -395,10 +420,10 @@ export async function buildApp(): Promise<express.Express> {
       const msg = err instanceof Error ? err.message : 'Failed to verify Stripe session';
       return res.status(500).json({ error: msg });
     }
-  });
+  }));
 
   // Execute Department Payout (Stripe Transfer/Payout or Bank Payout)
-  app.post('/api/payouts', async (req: Request, res: Response) => {
+  app.post('/api/payouts', asyncHandler(async (req: Request, res: Response) => {
     const { department, amount, method, month } = req.body || {};
     if (!store.getState().departments.some((d) => d.id === department)) {
       return res.status(400).json({ error: 'Invalid department' });
@@ -454,10 +479,10 @@ export async function buildApp(): Promise<express.Express> {
     await store.flush();
 
     return res.json({ transaction: txn, state: store.getState() });
-  });
+  }));
 
   // Sandbox Stripe Webhook Trigger (explicitly marked as Sandbox Test for preview verification when STRIPE_SECRET_KEY is not yet set)
-  app.post('/api/stripe/sandbox-webhook', async (req: Request, res: Response) => {
+  app.post('/api/stripe/sandbox-webhook', asyncHandler(async (req: Request, res: Response) => {
     const { billId, amount, method } = req.body || {};
     const bill = store.getState().bills.find((b) => b.id === billId);
     if (!bill) return res.status(404).json({ error: 'Bill not found' });
@@ -488,7 +513,7 @@ export async function buildApp(): Promise<express.Express> {
     await store.flush();
 
     return res.json({ ...result, state: store.getState() });
-  });
+  }));
 
   // CSV export of transactions
   app.get('/api/transactions/export', (req: Request, res: Response) => {
@@ -541,6 +566,22 @@ export async function buildApp(): Promise<express.Express> {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="svc-transactions-report.csv"');
     res.send(lines.join('\n'));
+  });
+
+  // Unknown /api routes -> JSON 404 (never SPA/HTML fallback, so fetch().json() works)
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API route not found' });
+  });
+
+  // Central error handler -> JSON errors (async route errors arrive here via asyncHandler)
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error(err);
+    if (res.headersSent) return;
+    const e = err as (Error & { status?: number; statusCode?: number }) | undefined;
+    const status = e?.statusCode ?? e?.status ?? 500;
+    res.status(status).json({
+      error: status < 500 ? e?.message || 'Bad request' : 'Internal server error',
+    });
   });
 
   return app;
