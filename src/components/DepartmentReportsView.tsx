@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 import {
   BillComputed,
-  DEPARTMENTS,
   DepartmentConfig,
   DepartmentName,
   formatPHP,
@@ -312,7 +311,7 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
         <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-              {(['All', ...DEPARTMENTS] as const).map((dept) => (
+              {(['All', ...departments.map((d) => d.id)] as const).map((dept) => (
                 <button
                   key={dept}
                   type="button"

@@ -26,7 +26,6 @@ import {
   Bill,
   BillComputed,
   computeBill,
-  DEPARTMENTS,
   DepartmentConfig,
   DepartmentName,
   formatMonthLabel,
@@ -358,6 +357,25 @@ export default function App() {
     if (data.state) setLedger(data.state);
   };
 
+  const handleCreateUnit = async (input: {
+    code: string;
+    department: string;
+    monthlyRent: number;
+    defaultParkingFee: number;
+  }): Promise<Unit> => {
+    const res = await fetch('/api/units', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to add floor/unit');
+    }
+    if (data.state) setLedger(data.state);
+    return data.unit as Unit;
+  };
+
   const handleUpdateDepartment = async (
     id: DepartmentName,
     patch: Partial<DepartmentConfig>
@@ -559,7 +577,8 @@ export default function App() {
             Floor Matrix
           </div>
           <div className="space-y-3">
-            {DEPARTMENTS.map((dept) => {
+            {ledger.departments.map((deptConfig) => {
+              const dept = deptConfig.id;
               const deptUnits = ledger.units.filter((u) => u.department === dept);
               return (
                 <div key={dept}>
@@ -940,7 +959,7 @@ export default function App() {
 
               {/* Department Filter Segmented Control */}
               <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg w-fit">
-                {(['All', ...DEPARTMENTS] as const).map((dept) => (
+                {(['All', ...ledger.departments.map((d) => d.id)] as const).map((dept) => (
                   <button
                     key={dept}
                     type="button"
@@ -1081,7 +1100,8 @@ export default function App() {
           {/* VIEW 3: UNITS */}
           {activeTab === 'units' && (
             <div className="space-y-6">
-              {DEPARTMENTS.map((dept) => {
+              {ledger.departments.map((deptConfig) => {
+                const dept = deptConfig.id;
                 const deptUnits = ledger.units.filter((u) => u.department === dept);
                 return (
                   <div key={dept} className="space-y-3">
@@ -1254,6 +1274,7 @@ export default function App() {
           units={ledger.units}
           onClose={() => setEditingTenant(undefined)}
           onSave={handleSaveTenant}
+          onAddUnit={handleCreateUnit}
         />
       )}
 

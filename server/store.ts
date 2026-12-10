@@ -499,6 +499,54 @@ class LedgerStore {
     return unit;
   }
 
+  createUnit(input: {
+    code: string;
+    department: string;
+    monthlyRent: number;
+    defaultParkingFee: number;
+  }): Unit | null {
+    const code = input.code.trim().toUpperCase().replace(/\s+/g, '');
+    const department = input.department.trim();
+    if (!code || !department) return null;
+    if (this.state.units.some((u) => u.code.toUpperCase() === code)) return null;
+
+    let dept = this.state.departments.find((d) => d.id === department);
+    if (!dept) {
+      const baseCode =
+        department.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'NEW';
+      let deptCode = `DEPT-${baseCode}`;
+      let suffix = 2;
+      while (this.state.departments.some((d) => d.code === deptCode)) {
+        deptCode = `DEPT-${baseCode}${suffix++}`;
+      }
+      dept = {
+        id: department,
+        code: deptCode,
+        payoutMode: 'manual',
+        stripeDestinationId: '',
+        bankAccountLabel: '',
+        autoDeductStripeFee: true,
+        managerName: '',
+      };
+      this.state.departments.push(dept);
+    }
+
+    const match = code.match(/^(.+?)(\d+)$/);
+    const unit: Unit = {
+      id: `unit_${code}`,
+      code,
+      displayCode: match ? `${match[1]}-${match[2]}` : code,
+      label: `${dept.id} ${code}`,
+      department: dept.id,
+      monthlyRent: Math.max(0, input.monthlyRent),
+      defaultParkingFee: Math.max(0, input.defaultParkingFee),
+      notes: '',
+      tenantId: null,
+    };
+    this.state.units.push(unit);
+    return unit;
+  }
+
   upsertTenant(input: {
     id?: string;
     fullName: string;

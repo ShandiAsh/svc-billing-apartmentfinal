@@ -1,7 +1,7 @@
 import express, { Request, Response } from 'express';
 import Stripe from 'stripe';
 import { store } from './store.ts';
-import { computeBill, DEPARTMENTS, DepartmentName, PaymentMethod } from '../src/types.ts';
+import { computeBill, DepartmentName, PaymentMethod } from '../src/types.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -139,7 +139,7 @@ export async function buildApp(): Promise<express.Express> {
   // Update department automation rules
   app.patch('/api/departments/:id', async (req: Request, res: Response) => {
     const deptId = decodeURIComponent(req.params.id) as DepartmentName;
-    if (!DEPARTMENTS.includes(deptId)) {
+    if (!store.getState().departments.some((d) => d.id === deptId)) {
       return res.status(400).json({ error: 'Invalid department' });
     }
     const { payoutMode, stripeDestinationId, bankAccountLabel, autoDeductStripeFee, managerName } =
@@ -160,6 +160,31 @@ export async function buildApp(): Promise<express.Express> {
     if (!updated) return res.status(404).json({ error: 'Department not found' });
     await store.flush();
     res.json({ department: updated, state: store.getState() });
+  });
+
+  // Create a unit (adds the floor/department first when it does not exist yet)
+  app.post('/api/units', async (req: Request, res: Response) => {
+    const { code, department, monthlyRent, defaultParkingFee } = req.body || {};
+    const rent = Number(monthlyRent);
+    const parking = Number(defaultParkingFee);
+    if (typeof code !== 'string' || !code.trim()) {
+      return res.status(400).json({ error: 'Unit code is required' });
+    }
+    if (typeof department !== 'string' || !department.trim()) {
+      return res.status(400).json({ error: 'Floor is required' });
+    }
+    if (!Number.isFinite(rent) || rent < 0 || !Number.isFinite(parking) || parking < 0) {
+      return res.status(400).json({ error: 'Valid rent and parking fee are required' });
+    }
+    const unit = store.createUnit({
+      code,
+      department,
+      monthlyRent: rent,
+      defaultParkingFee: parking,
+    });
+    if (!unit) return res.status(409).json({ error: 'A unit with that code already exists' });
+    await store.flush();
+    res.json({ unit, state: store.getState() });
   });
 
   // Update unit rent & notes
@@ -375,7 +400,7 @@ export async function buildApp(): Promise<express.Express> {
   // Execute Department Payout (Stripe Transfer/Payout or Bank Payout)
   app.post('/api/payouts', async (req: Request, res: Response) => {
     const { department, amount, method, month } = req.body || {};
-    if (!DEPARTMENTS.includes(department)) {
+    if (!store.getState().departments.some((d) => d.id === department)) {
       return res.status(400).json({ error: 'Invalid department' });
     }
     const numAmount = Number(amount);

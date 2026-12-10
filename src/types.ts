@@ -3,7 +3,8 @@ export type DepartmentName =
   | 'Ground Floor'
   | '2nd Floor'
   | '3rd Floor'
-  | '4th Floor';
+  | '4th Floor'
+  | (string & {});
 
 export const DEPARTMENTS: DepartmentName[] = [
   'Basement',
