@@ -216,6 +216,16 @@ export async function buildApp(): Promise<express.Express> {
     res.json({ bill, state: store.getState() });
   });
 
+  // Re-pull previous balance + meter readings from the unit's last bill
+  app.post('/api/bills/:id/refresh-previous', async (req: Request, res: Response) => {
+    const bill = store.refreshPrevious(req.params.id);
+    if (!bill) {
+      return res.status(404).json({ error: 'No earlier bill found for this unit.' });
+    }
+    await store.flush();
+    res.json({ bill, state: store.getState() });
+  });
+
   // Record a manual / cash / bank / GCash payment
   app.post('/api/payments', async (req: Request, res: Response) => {
     const { billId, amount, method, receivedBy, reference } = req.body || {};

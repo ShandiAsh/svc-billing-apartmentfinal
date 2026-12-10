@@ -52,6 +52,7 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
   const [payMethod, setPayMethod] = useState<PaymentMethod>('Cash');
   const [receivedBy, setReceivedBy] = useState('SVC Treasury');
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [stripeLoading, setStripeLoading] = useState(false);
   const [checkoutUrl, setCheckoutUrl] = useState(bill.stripeCheckoutUrl || '');
@@ -108,6 +109,26 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
       setFeedback('Bill updated.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleRefreshPrevious = async () => {
+    setRefreshing(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/bills/${bill.id}/refresh-previous`, { method: 'POST' });
+      if (!res.ok) {
+        alert('No earlier bill found for this unit. Enter the previous balance manually.');
+        return;
+      }
+      const data = await res.json();
+      const updated: Bill = data.bill ?? data;
+      setPreviousBalance(String(updated.previousBalance));
+      setEPrev(String(updated.electric.previous));
+      setWPrev(String(updated.water.previous));
+      setFeedback('Pulled previous balance and meter readings from last month.');
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -227,6 +248,17 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
               />
             </div>
+          </div>
+
+          <div className="flex justify-end -mt-3">
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={handleRefreshPrevious}
+              className="text-xs font-medium text-[#282366] hover:underline cursor-pointer disabled:opacity-50"
+            >
+              {refreshing ? 'Pulling...' : 'Pull from previous month'}
+            </button>
           </div>
 
           {/* Electricity */}

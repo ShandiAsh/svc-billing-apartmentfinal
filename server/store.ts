@@ -568,6 +568,13 @@ class LedgerStore {
     return newTenant;
   }
 
+  /** Most recent earlier bill for a unit ("YYYY-MM" sorts correctly as text). */
+  private findLastBill(unitId: string, month: string): Bill | undefined {
+    return this.state.bills
+      .filter((b) => b.unitId === unitId && b.month < month)
+      .sort((a, b) => b.month.localeCompare(a.month))[0];
+  }
+
   generateBillsForMonth(
     month: string,
     electricRate: number,
@@ -589,12 +596,15 @@ class LedgerStore {
       const existing = this.state.bills.find((b) => b.month === month && b.unitId === unit.id);
       if (existing) continue;
 
-      // Look for most recent prior bill for this unit to carry over meter readings & remaining balance
-      const priorBills = this.state.bills
-        .filter((b) => b.unitId === unit.id && b.month < month)
-        .sort((a, b) => b.month.localeCompare(a.month));
-      const lastBill = priorBills[0];
-      const prevBal = lastBill ? computeBill(lastBill).remainingBalance : 0;
+      const lastBill = this.findLastBill(unit.id, month);
+      // Meters belong to the unit, but debt belongs to the tenant
+      const prevBal =
+        lastBill && lastBill.tenantId === tenant.id
+          ? computeBill(lastBill).remainingBalance
+          : 0;
+      const prevLabel = lastBill
+        ? `Month of ${lastBill.monthLabel.split(' ')[0]}`
+        : `Month of ${prevMonthShort}`;
 
       const bill: Bill = {
         id: `bill_${month}_${unit.code}`,
@@ -611,7 +621,7 @@ class LedgerStore {
         rent: unit.monthlyRent,
         parkingFee: unit.defaultParkingFee,
         previousBalance: prevBal,
-        previousBalanceLabel: `Month of ${prevMonthShort}`,
+        previousBalanceLabel: prevLabel,
         electric: {
           previous: lastBill ? lastBill.electric.current : 0,
           current: lastBill ? lastBill.electric.current : 0,
@@ -635,6 +645,24 @@ class LedgerStore {
     this.state.settings.defaultElectricRate = electricRate;
     this.state.settings.defaultWaterRate = waterRate;
     return { created, monthLabel };
+  }
+
+  /** Re-pull previous balance + meter readings from the unit's last bill. */
+  refreshPrevious(billId: string): Bill | null {
+    const bill = this.state.bills.find((b) => b.id === billId);
+    if (!bill) return null;
+    const lastBill = this.findLastBill(bill.unitId, bill.month);
+    if (!lastBill) return null;
+
+    bill.previousBalance =
+      lastBill.tenantId === bill.tenantId
+        ? computeBill(lastBill).remainingBalance
+        : 0;
+    bill.previousBalanceLabel = `Month of ${lastBill.monthLabel.split(' ')[0]}`;
+    bill.electric = { ...bill.electric, previous: lastBill.electric.current };
+    bill.water = { ...bill.water, previous: lastBill.water.current };
+    bill.updatedAt = new Date().toISOString();
+    return bill;
   }
 
   updateBill(
