@@ -54,10 +54,24 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
     !isInitialPreset ? initialVehicle : ''
   );
   const [previousBalance, setPreviousBalance] = useState(String(bill.previousBalance));
-  const [ePrev, setEPrev] = useState(String(bill.electric.previous));
   const [eCurr, setECurr] = useState(String(bill.electric.current));
-  const [wPrev, setWPrev] = useState(String(bill.water.previous));
+  const [eRate, setERate] = useState(
+    bill.electric.rate > 0
+      ? String(bill.electric.rate)
+      : bill.electric.current === 0
+        ? '19'
+        : '0'
+  );
+  const [unpaidElectric, setUnpaidElectric] = useState(String(bill.unpaidElectric ?? 0));
   const [wCurr, setWCurr] = useState(String(bill.water.current));
+  const [wRate, setWRate] = useState(
+    bill.water.rate > 0
+      ? String(bill.water.rate)
+      : bill.water.current === 0
+        ? '35'
+        : '0'
+  );
+  const [unpaidWater, setUnpaidWater] = useState(String(bill.unpaidWater ?? 0));
   const [otherFee, setOtherFee] = useState(String(bill.otherFee));
   const [otherLabel, setOtherLabel] = useState(bill.otherFeeLabel);
 
@@ -82,10 +96,24 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
     setVehicleSelect(!nextVehicle ? 'None' : nextPreset ? nextVehicle : 'Other');
     setCustomVehicleType(!nextPreset ? nextVehicle : '');
     setPreviousBalance(String(bill.previousBalance));
-    setEPrev(String(bill.electric.previous));
     setECurr(String(bill.electric.current));
-    setWPrev(String(bill.water.previous));
+    setERate(
+      bill.electric.rate > 0
+        ? String(bill.electric.rate)
+        : bill.electric.current === 0
+          ? '19'
+          : '0'
+    );
+    setUnpaidElectric(String(bill.unpaidElectric ?? 0));
     setWCurr(String(bill.water.current));
+    setWRate(
+      bill.water.rate > 0
+        ? String(bill.water.rate)
+        : bill.water.current === 0
+          ? '35'
+          : '0'
+    );
+    setUnpaidWater(String(bill.unpaidWater ?? 0));
     setOtherFee(String(bill.otherFee));
     setOtherLabel(bill.otherFeeLabel);
     setCheckoutUrl(bill.stripeCheckoutUrl || '');
@@ -105,15 +133,17 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
     parkingVehicleType: resolvedVehicleType,
     previousBalance: Math.max(0, Number(previousBalance) || 0),
     electric: {
-      previous: Math.max(0, Number(ePrev) || 0),
+      previous: bill.electric.previous,
       current: Math.max(0, Number(eCurr) || 0),
-      rate: 0,
+      rate: Math.max(0, Number(eRate) || 0),
     },
     water: {
-      previous: Math.max(0, Number(wPrev) || 0),
+      previous: bill.water.previous,
       current: Math.max(0, Number(wCurr) || 0),
-      rate: 0,
+      rate: Math.max(0, Number(wRate) || 0),
     },
+    unpaidElectric: Math.max(0, Number(unpaidElectric) || 0),
+    unpaidWater: Math.max(0, Number(unpaidWater) || 0),
     otherFee: Math.max(0, Number(otherFee) || 0),
     otherFeeLabel: otherLabel,
   });
@@ -129,6 +159,8 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
         previousBalance: draftBill.previousBalance,
         electric: draftBill.electric,
         water: draftBill.water,
+        unpaidElectric: draftBill.unpaidElectricAmount,
+        unpaidWater: draftBill.unpaidWaterAmount,
         otherFee: draftBill.otherFee,
         otherFeeLabel: draftBill.otherFeeLabel,
       });
@@ -148,9 +180,13 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
         return;
       }
       setPreviousBalance(String(updated.previousBalance));
-      setEPrev(String(updated.electric.previous));
-      setWPrev(String(updated.water.previous));
-      setFeedback('Pulled previous balance and meter readings from last month.');
+      setECurr(String(updated.electric.current));
+      setERate(String(updated.electric.rate || 19));
+      setUnpaidElectric(String(updated.unpaidElectric ?? 0));
+      setWCurr(String(updated.water.current));
+      setWRate(String(updated.water.rate || 35));
+      setUnpaidWater(String(updated.unpaidWater ?? 0));
+      setFeedback('Pulled unpaid balances from last month.');
     } finally {
       setRefreshing(false);
     }
@@ -331,45 +367,64 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
 
           {/* Electricity */}
           <div className="border border-slate-200 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
                 Electricity
               </span>
-              <span className="text-[11px] text-slate-400">Manual bill</span>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-xs text-slate-500 mb-1">
-                  Previous balance (PHP)
+                  Current (kWh)
                 </label>
                 <input
                   type="number"
                   min={0}
-                  step="0.01"
-                  value={ePrev}
-                  onChange={(e) => setEPrev(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">
-                  Current bill (PHP)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
+                  step="any"
                   value={eCurr}
                   onChange={(e) => setECurr(e.target.value)}
                   className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
                 />
               </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Rate / kWh
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={eRate}
+                  onChange={(e) => setERate(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Unpaid (₱)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={unpaidElectric}
+                  onChange={(e) => setUnpaidElectric(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                />
+              </div>
             </div>
-            <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
+            <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-slate-100">
               <span className="text-slate-500 tabular-nums">
-                {formatPHP(draftBill.electric.previous)} + {formatPHP(draftBill.electric.current)}
+                {draftBill.electric.rate > 0
+                  ? `${draftBill.electricUsed.toLocaleString('en-US')} kWh × ₱${draftBill.electric.rate}`
+                  : draftBill.electricCurrentAmount > 0
+                    ? `Manual ${formatPHP(draftBill.electricCurrentAmount)}`
+                    : 'Set kWh & Rate / kWh'}
+                {draftBill.unpaidElectricAmount > 0
+                  ? ` + ${formatPHP(draftBill.unpaidElectricAmount)} unpaid`
+                  : ''}
               </span>
-              <span className="font-semibold text-slate-900 tabular-nums">
+              <span className="font-semibold text-slate-900 tabular-nums shrink-0">
                 {formatPHP(draftBill.electricAmount)}
               </span>
             </div>
@@ -377,45 +432,64 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
 
           {/* Water */}
           <div className="border border-slate-200 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
                 Water
               </span>
-              <span className="text-[11px] text-slate-400">Manual bill</span>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-xs text-slate-500 mb-1">
-                  Previous balance (PHP)
+                  Current (m³)
                 </label>
                 <input
                   type="number"
                   min={0}
-                  step="0.01"
-                  value={wPrev}
-                  onChange={(e) => setWPrev(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">
-                  Current bill (PHP)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
+                  step="any"
                   value={wCurr}
                   onChange={(e) => setWCurr(e.target.value)}
                   className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
                 />
               </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Rate / m³
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={wRate}
+                  onChange={(e) => setWRate(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Unpaid (₱)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={unpaidWater}
+                  onChange={(e) => setUnpaidWater(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                />
+              </div>
             </div>
-            <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
+            <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-slate-100">
               <span className="text-slate-500 tabular-nums">
-                {formatPHP(draftBill.water.previous)} + {formatPHP(draftBill.water.current)}
+                {draftBill.water.rate > 0
+                  ? `${draftBill.waterUsed.toLocaleString('en-US')} m³ × ₱${draftBill.water.rate}`
+                  : draftBill.waterCurrentAmount > 0
+                    ? `Manual ${formatPHP(draftBill.waterCurrentAmount)}`
+                    : 'Set m³ & Rate / m³'}
+                {draftBill.unpaidWaterAmount > 0
+                  ? ` + ${formatPHP(draftBill.unpaidWaterAmount)} unpaid`
+                  : ''}
               </span>
-              <span className="font-semibold text-slate-900 tabular-nums">
+              <span className="font-semibold text-slate-900 tabular-nums shrink-0">
                 {formatPHP(draftBill.waterAmount)}
               </span>
             </div>

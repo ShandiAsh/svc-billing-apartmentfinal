@@ -80,6 +80,8 @@ export interface Bill {
   previousBalanceLabel: string;
   electric: MeterReading;
   water: MeterReading;
+  unpaidElectric?: number;
+  unpaidWater?: number;
   otherFee: number;
   otherFeeLabel: string;
   paidAmount: number;
@@ -146,8 +148,12 @@ export interface StripeStatus {
 
 export interface BillComputed extends Bill {
   electricUsed: number;
+  electricCurrentAmount: number;
+  unpaidElectricAmount: number;
   electricAmount: number;
   waterUsed: number;
+  waterCurrentAmount: number;
+  unpaidWaterAmount: number;
   waterAmount: number;
   currentSubtotal: number;
   totalDue: number;
@@ -156,15 +162,34 @@ export interface BillComputed extends Bill {
 }
 
 export function computeBill(bill: Bill): BillComputed {
-  const electricPrev = Math.max(0, Number(bill.electric.previous) || 0);
+  // Previous is the past bill reference only — never included in calculation.
   const electricCurr = Math.max(0, Number(bill.electric.current) || 0);
-  const electricUsed = electricCurr;
-  const electricAmount = Math.round((electricPrev + electricCurr) * 100) / 100;
+  const electricRate = Math.max(0, Number(bill.electric.rate) || 0);
+  const electricUsed = electricRate > 0 ? electricCurr : 0;
+  const electricCurrentAmount =
+    electricRate > 0
+      ? Math.round(electricCurr * electricRate * 100) / 100
+      : Math.round(electricCurr * 100) / 100;
+  const unpaidElectricAmount = Math.max(
+    0,
+    Math.round((Number(bill.unpaidElectric) || 0) * 100) / 100
+  );
+  const electricAmount =
+    Math.round((electricCurrentAmount + unpaidElectricAmount) * 100) / 100;
 
-  const waterPrev = Math.max(0, Number(bill.water.previous) || 0);
   const waterCurr = Math.max(0, Number(bill.water.current) || 0);
-  const waterUsed = waterCurr;
-  const waterAmount = Math.round((waterPrev + waterCurr) * 100) / 100;
+  const waterRate = Math.max(0, Number(bill.water.rate) || 0);
+  const waterUsed = waterRate > 0 ? waterCurr : 0;
+  const waterCurrentAmount =
+    waterRate > 0
+      ? Math.round(waterCurr * waterRate * 100) / 100
+      : Math.round(waterCurr * 100) / 100;
+  const unpaidWaterAmount = Math.max(
+    0,
+    Math.round((Number(bill.unpaidWater) || 0) * 100) / 100
+  );
+  const waterAmount =
+    Math.round((waterCurrentAmount + unpaidWaterAmount) * 100) / 100;
 
   const currentSubtotal =
     Math.round(
@@ -185,8 +210,12 @@ export function computeBill(bill: Bill): BillComputed {
   return {
     ...bill,
     electricUsed,
+    electricCurrentAmount,
+    unpaidElectricAmount,
     electricAmount,
     waterUsed,
+    waterCurrentAmount,
+    unpaidWaterAmount,
     waterAmount,
     currentSubtotal,
     totalDue,

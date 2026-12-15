@@ -112,22 +112,36 @@ function slipParagraphs(
 
   out.push(leaderLine('HOUSE RENTAL', fmtNum(bill.rent)));
 
-  if (bill.electric.previous > 0) {
+  const fmtInt = (v: number) => Math.round(v).toLocaleString('en-US');
+
+  if (bill.electric.rate > 0 || bill.unpaidElectricAmount > 0) {
     out.push(textLine('ELECTRIC BILL'));
-    out.push(leaderLine(
-      `Prev. ${fmtNum(bill.electric.previous)} + Curr. ${fmtNum(bill.electric.current)}`,
-      fmtNum(bill.electricAmount), 240,
-    ));
+    const electricDescParts: string[] = [];
+    if (bill.electric.rate > 0) {
+      electricDescParts.push(`${fmtInt(bill.electricUsed)} kWh x ${fmtInt(bill.electric.rate)}`);
+    } else if (bill.electricCurrentAmount > 0) {
+      electricDescParts.push(`Current ₱${fmtNum(bill.electricCurrentAmount)}`);
+    }
+    if (bill.unpaidElectricAmount > 0) {
+      electricDescParts.push(`Unpaid ₱${fmtNum(bill.unpaidElectricAmount)}`);
+    }
+    out.push(leaderLine(electricDescParts.join(' + '), fmtNum(bill.electricAmount), 240));
   } else {
     out.push(leaderLine('ELECTRIC BILL', fmtNum(bill.electricAmount)));
   }
 
-  if (bill.water.previous > 0) {
+  if (bill.water.rate > 0 || bill.unpaidWaterAmount > 0) {
     out.push(textLine('WATER BILL'));
-    out.push(leaderLine(
-      `Prev. ${fmtNum(bill.water.previous)} + Curr. ${fmtNum(bill.water.current)}`,
-      fmtNum(bill.waterAmount), 240,
-    ));
+    const waterDescParts: string[] = [];
+    if (bill.water.rate > 0) {
+      waterDescParts.push(`${fmtInt(bill.waterUsed)} m3 x ${fmtInt(bill.water.rate)}`);
+    } else if (bill.waterCurrentAmount > 0) {
+      waterDescParts.push(`Current ₱${fmtNum(bill.waterCurrentAmount)}`);
+    }
+    if (bill.unpaidWaterAmount > 0) {
+      waterDescParts.push(`Unpaid ₱${fmtNum(bill.unpaidWaterAmount)}`);
+    }
+    out.push(leaderLine(waterDescParts.join(' + '), fmtNum(bill.waterAmount), 240));
   } else {
     out.push(leaderLine('WATER BILL', fmtNum(bill.waterAmount)));
   }

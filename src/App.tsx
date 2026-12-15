@@ -12,6 +12,7 @@ import {
   Printer,
   Radio,
   Receipt,
+  Search,
   ShieldCheck,
   Sparkles,
   Users,
@@ -86,8 +87,17 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [selectedMonth, setSelectedMonth] = useState('2026-11');
   const [deptFilter, setDeptFilter] = useState<'All' | DepartmentName>('All');
+  const [dashboardSearch, setDashboardSearch] = useState('');
+  const [dashboardStatusFilter, setDashboardStatusFilter] = useState<'all' | 'Paid' | 'Partial' | 'Pending'>('all');
+  const [billingSearch, setBillingSearch] = useState('');
+  const [unitsSearch, setUnitsSearch] = useState('');
+  const [unitOccupancyFilter, setUnitOccupancyFilter] = useState<'all' | 'occupied' | 'vacant'>('all');
+  const [tenantsSearch, setTenantsSearch] = useState('');
+  const [tenantStatusFilter, setTenantStatusFilter] = useState<'all' | 'Active' | 'Moved out'>('all');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const [electricRate, setElectricRate] = useState('19');
+  const [waterRate, setWaterRate] = useState('35');
   const [generating, setGenerating] = useState(false);
 
   // Drawers & Modals
@@ -281,10 +291,71 @@ export default function App() {
     return computedBills.filter((b) => b.month === selectedMonth);
   }, [computedBills, selectedMonth]);
 
+  const filteredDashboardBills = useMemo(() => {
+    const q = dashboardSearch.trim().toLowerCase();
+    return monthBills.filter((b) => {
+      if (dashboardStatusFilter !== 'all' && b.status !== dashboardStatusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const hay = `${b.unitCode} ${b.displayCode} ${b.unitLabel} ${b.tenantName} ${b.department} ${b.status} ${b.parkingVehicleType || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [monthBills, dashboardSearch, dashboardStatusFilter]);
+
   const filteredMonthBills = useMemo(() => {
-    if (deptFilter === 'All') return monthBills;
-    return monthBills.filter((b) => b.department === deptFilter);
-  }, [monthBills, deptFilter]);
+    const deptBills =
+      deptFilter === 'All'
+        ? monthBills
+        : monthBills.filter((b) => b.department === deptFilter);
+    const q = billingSearch.trim().toLowerCase();
+    if (!q) return deptBills;
+    return deptBills.filter((b) => {
+      const hay = `${b.unitCode} ${b.displayCode} ${b.unitLabel} ${b.tenantName} ${b.department} ${b.status} ${b.parkingVehicleType || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [monthBills, deptFilter, billingSearch]);
+
+  const filteredUnitsByDepartment = useMemo(() => {
+    if (!ledger) return [];
+    const q = unitsSearch.trim().toLowerCase();
+    return ledger.departments
+      .map((d) => {
+        const deptUnits = ledger.units.filter((u) => {
+          if (u.department !== d.id) return false;
+          const tenant = ledger.tenants.find(
+            (t) => t.id === u.tenantId && t.status === 'Active'
+          );
+          const isOccupied = Boolean(tenant);
+          if (unitOccupancyFilter === 'occupied' && !isOccupied) return false;
+          if (unitOccupancyFilter === 'vacant' && isOccupied) return false;
+          if (!q) return true;
+          const occupancyWord = isOccupied ? 'occupied' : 'vacant';
+          const hay = `${u.code} ${u.displayCode} ${u.label} ${u.department} ${tenant ? tenant.fullName : 'vacant'} ${occupancyWord} ${u.parkingVehicleType || ''} ${u.notes || ''}`.toLowerCase();
+          return hay.includes(q);
+        });
+        return { department: d.id, units: deptUnits };
+      })
+      .filter((group) => group.units.length > 0);
+  }, [ledger, unitsSearch, unitOccupancyFilter]);
+
+  const totalMatchedUnits = useMemo(() => {
+    return filteredUnitsByDepartment.reduce((sum, g) => sum + g.units.length, 0);
+  }, [filteredUnitsByDepartment]);
+
+  const filteredTenants = useMemo(() => {
+    if (!ledger) return [];
+    const q = tenantsSearch.trim().toLowerCase();
+    return ledger.tenants.filter((tenant) => {
+      if (tenantStatusFilter !== 'all' && tenant.status !== tenantStatusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const unit = ledger.units.find((u) => u.id === tenant.unitId);
+      const hay = `${tenant.fullName} ${tenant.contactNumber} ${tenant.email} ${tenant.moveInDate} ${tenant.status} ${tenant.notes || ''} ${unit ? `${unit.code} ${unit.displayCode} ${unit.label} ${unit.department}` : 'unassigned'}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [ledger, tenantsSearch, tenantStatusFilter]);
 
   const pendingBills = useMemo(() => {
     return computedBills.filter((b) => b.remainingBalance > 0);
@@ -334,6 +405,8 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           month: selectedMonth,
+          electricRate: Number(electricRate) || 19,
+          waterRate: Number(waterRate) || 35,
         }),
       });
       if (!res.ok) return;
@@ -1003,13 +1076,65 @@ export default function App() {
 
               {/* Unit Ledger Table */}
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
-                  <h2 className="text-base font-semibold text-slate-900">
-                    Unit ledger
-                  </h2>
-                  <span className="text-xs text-slate-500 tabular-nums">
-                    {monthBills.length} of {dashboardMetrics.totalUnits} units · tap a unit to itemise
-                  </span>
+                <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Unit ledger
+                    </h2>
+                    <span className="text-xs text-slate-500 tabular-nums">
+                      {dashboardSearch.trim() || dashboardStatusFilter !== 'all'
+                        ? `${filteredDashboardBills.length} of ${monthBills.length} bills`
+                        : `${monthBills.length} of ${dashboardMetrics.totalUnits} units · tap a unit to itemise`}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+                    <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                      {(
+                        [
+                          { id: 'all', label: 'All' },
+                          { id: 'Paid', label: 'Paid' },
+                          { id: 'Partial', label: 'Partial' },
+                          { id: 'Pending', label: 'Pending' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setDashboardStatusFilter(opt.id)}
+                          className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                            dashboardStatusFilter === opt.id
+                              ? 'bg-white text-slate-900 shadow-sm'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="relative flex-1 sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={dashboardSearch}
+                        onChange={(e) => setDashboardSearch(e.target.value)}
+                        placeholder="Search unit, tenant, floor, vehicle..."
+                        aria-label="Search dashboard ledger"
+                        className="w-full pl-8 pr-8 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                      />
+                      {dashboardSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setDashboardSearch('')}
+                          aria-label="Clear dashboard search"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -1028,14 +1153,18 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
-                      {monthBills.length === 0 ? (
+                      {filteredDashboardBills.length === 0 ? (
                         <tr>
                           <td colSpan={9} className="py-12 text-center text-sm text-slate-500">
-                            No bills generated for {formatMonthLabel(selectedMonth)} yet. Click &ldquo;Generate bills&rdquo; above to create them.
+                            {monthBills.length === 0
+                              ? `No bills generated for ${formatMonthLabel(selectedMonth)} yet. Click “Generate bills” above to create them.`
+                              : dashboardSearch.trim()
+                                ? `No bills matching "${dashboardSearch.trim()}" in ${formatMonthLabel(selectedMonth)}.`
+                                : `No ${dashboardStatusFilter.toLowerCase()} bills in ${formatMonthLabel(selectedMonth)}.`}
                           </td>
                         </tr>
                       ) : (
-                        monthBills.map((bill) => (
+                        filteredDashboardBills.map((bill) => (
                           <tr key={bill.id} className="hover:bg-slate-50/70 transition-colors">
                             <td className="py-3.5 px-6">
                               <div className="font-semibold text-slate-900">
@@ -1055,9 +1184,14 @@ export default function App() {
                               {bill.electricAmount > 0 ? (
                                 <div>
                                   <div>{formatPHP(bill.electricAmount)}</div>
-                                  {bill.electric.previous > 0 && (
+                                  {bill.electric.rate > 0 && (
                                     <div className="text-[11px] text-slate-500 font-normal">
-                                      Prev. {formatPHP(bill.electric.previous)} + {formatPHP(bill.electric.current)}
+                                      {bill.electricUsed} kWh × ₱{bill.electric.rate}
+                                    </div>
+                                  )}
+                                  {bill.unpaidElectricAmount > 0 && (
+                                    <div className="text-[11px] text-amber-700 font-normal">
+                                      Unpaid: {formatPHP(bill.unpaidElectricAmount)}
                                     </div>
                                   )}
                                 </div>
@@ -1069,9 +1203,14 @@ export default function App() {
                               {bill.waterAmount > 0 ? (
                                 <div>
                                   <div>{formatPHP(bill.waterAmount)}</div>
-                                  {bill.water.previous > 0 && (
+                                  {bill.water.rate > 0 && (
                                     <div className="text-[11px] text-slate-500 font-normal">
-                                      Prev. {formatPHP(bill.water.previous)} + {formatPHP(bill.water.current)}
+                                      {bill.waterUsed} m³ × ₱{bill.water.rate}
+                                    </div>
+                                  )}
+                                  {bill.unpaidWaterAmount > 0 && (
+                                    <div className="text-[11px] text-amber-700 font-normal">
+                                      Unpaid: {formatPHP(bill.unpaidWaterAmount)}
                                     </div>
                                   )}
                                 </div>
@@ -1134,7 +1273,7 @@ export default function App() {
             <div className="space-y-5">
               {/* Billing Generation Controls Card */}
               <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end max-w-xl">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1.5">
                       Month
@@ -1152,6 +1291,34 @@ export default function App() {
                     </select>
                   </div>
 
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                      Electric Rate (₱ / kWh)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={electricRate}
+                      onChange={(e) => setElectricRate(e.target.value)}
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg tabular-nums"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                      Water Rate (₱ / m³)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={waterRate}
+                      onChange={(e) => setWaterRate(e.target.value)}
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg tabular-nums"
+                    />
+                  </div>
+
                   <button
                     type="button"
                     disabled={generating}
@@ -1163,26 +1330,50 @@ export default function App() {
                   </button>
                 </div>
                 <p className="text-xs text-slate-500">
-                  Generates monthly bills with each unit&apos;s rent and parking. Open any unit to manually enter its previous electric/water balance and current bill.
+                  Carries forward unpaid electric, water, and remaining balances from the prior month, and calculates Current (kWh / m³) × Rate + Unpaid.
                 </p>
               </div>
 
-              {/* Department Filter Segmented Control */}
-              <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg w-fit">
-                {(['All', ...ledger.departments.map((d) => d.id)] as const).map((dept) => (
-                  <button
-                    key={dept}
-                    type="button"
-                    onClick={() => setDeptFilter(dept)}
-                    className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      deptFilter === dept
-                        ? 'bg-[#282366] text-white shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {dept}
-                  </button>
-                ))}
+              {/* Department Filter + Billing Search Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg w-fit">
+                  {(['All', ...ledger.departments.map((d) => d.id)] as const).map((dept) => (
+                    <button
+                      key={dept}
+                      type="button"
+                      onClick={() => setDeptFilter(dept)}
+                      className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        deptFilter === dept
+                          ? 'bg-[#282366] text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {dept}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={billingSearch}
+                    onChange={(e) => setBillingSearch(e.target.value)}
+                    placeholder="Search unit, tenant, status, vehicle..."
+                    aria-label="Search billing"
+                    className="w-full pl-8 pr-8 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                  />
+                  {billingSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setBillingSearch('')}
+                      aria-label="Clear billing search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Billing Summary Row */}
@@ -1239,7 +1430,9 @@ export default function App() {
                       {filteredMonthBills.length === 0 ? (
                         <tr>
                           <td colSpan={10} className="py-12 text-center text-sm text-slate-500">
-                            No bills found for {deptFilter} in {formatMonthLabel(selectedMonth)}.
+                            {billingSearch.trim()
+                              ? `No bills matching "${billingSearch.trim()}" in ${deptFilter} (${formatMonthLabel(selectedMonth)}).`
+                              : `No bills found for ${deptFilter} in ${formatMonthLabel(selectedMonth)}.`}
                           </td>
                         </tr>
                       ) : (
@@ -1263,9 +1456,14 @@ export default function App() {
                               {bill.electricAmount > 0 ? (
                                 <div>
                                   <div>{formatPHP(bill.electricAmount)}</div>
-                                  {bill.electric.previous > 0 && (
+                                  {bill.electric.rate > 0 && (
                                     <div className="text-[11px] text-slate-500 font-normal">
-                                      Prev. {formatPHP(bill.electric.previous)} + {formatPHP(bill.electric.current)}
+                                      {bill.electricUsed} kWh × ₱{bill.electric.rate}
+                                    </div>
+                                  )}
+                                  {bill.unpaidElectricAmount > 0 && (
+                                    <div className="text-[11px] text-amber-700 font-normal">
+                                      Unpaid: {formatPHP(bill.unpaidElectricAmount)}
                                     </div>
                                   )}
                                 </div>
@@ -1277,9 +1475,14 @@ export default function App() {
                               {bill.waterAmount > 0 ? (
                                 <div>
                                   <div>{formatPHP(bill.waterAmount)}</div>
-                                  {bill.water.previous > 0 && (
+                                  {bill.water.rate > 0 && (
                                     <div className="text-[11px] text-slate-500 font-normal">
-                                      Prev. {formatPHP(bill.water.previous)} + {formatPHP(bill.water.current)}
+                                      {bill.waterUsed} m³ × ₱{bill.water.rate}
+                                    </div>
+                                  )}
+                                  {bill.unpaidWaterAmount > 0 && (
+                                    <div className="text-[11px] text-amber-700 font-normal">
+                                      Unpaid: {formatPHP(bill.unpaidWaterAmount)}
                                     </div>
                                   )}
                                 </div>
@@ -1344,73 +1547,196 @@ export default function App() {
 
           {/* VIEW 3: UNITS */}
           {activeTab === 'units' && (
-            <div className="space-y-6">
-              {ledger.departments.map((d) => {
-                const dept = d.id;
-                const deptUnits = ledger.units.filter((u) => u.department === dept);
-                return (
-                  <div key={dept} className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-                        {dept}
-                      </h2>
-                      <span className="text-xs text-slate-400">
-                        {deptUnits.length} units
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                      {deptUnits.map((unit) => {
-                        const tenant = ledger.tenants.find(
-                          (t) => t.id === unit.tenantId && t.status === 'Active'
-                        );
-                        return (
-                          <div
-                            key={unit.id}
-                            className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-3"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-800 rounded">
-                                  {unit.code}
-                                </span>
-                                <span className="text-sm font-semibold text-slate-900 truncate">
-                                  {tenant ? tenant.fullName : 'Vacant'}
-                                </span>
-                              </div>
-                              <div className="text-xs text-slate-500 mt-1.5 tabular-nums">
-                                {unit.label} · {formatPHP(unit.monthlyRent)}
-                              </div>
-                              {(unit.defaultParkingFee > 0 ||
-                                (unit.parkingVehicleType && unit.parkingVehicleType !== 'None')) && (
-                                <div className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">
-                                  Parking: {formatPHP(unit.defaultParkingFee)}
-                                  {unit.parkingVehicleType && unit.parkingVehicleType !== 'None'
-                                    ? ` · ${unit.parkingVehicleType}`
-                                    : ''}
-                                </div>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setEditingUnit(unit)}
-                              aria-label={`Edit ${unit.code}`}
-                              className="p-2 text-slate-400 hover:text-slate-900 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shrink-0 cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
+            <div className="space-y-5">
+              {/* Units Search & Occupancy Filter */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
+                  {(
+                    [
+                      { id: 'all', label: 'All Units' },
+                      { id: 'occupied', label: 'Occupied' },
+                      { id: 'vacant', label: 'Vacant' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setUnitOccupancyFilter(opt.id)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        unitOccupancyFilter === opt.id
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-3 w-full sm:w-auto">
+                  <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                    {totalMatchedUnits} of {ledger.units.length} units
+                  </span>
+                  <div className="relative flex-1 sm:w-72">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={unitsSearch}
+                      onChange={(e) => setUnitsSearch(e.target.value)}
+                      placeholder="Search unit code, floor, tenant, vehicle..."
+                      aria-label="Search units"
+                      className="w-full pl-8 pr-8 py-2 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                    />
+                    {unitsSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setUnitsSearch('')}
+                        aria-label="Clear units search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                );
-              })}
+                </div>
+              </div>
+
+              {filteredUnitsByDepartment.length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-xl py-12 px-6 text-center space-y-2">
+                  <p className="text-sm text-slate-500">
+                    No units match your search{unitsSearch.trim() ? ` "${unitsSearch.trim()}"` : ''}.
+                  </p>
+                  {(unitsSearch || unitOccupancyFilter !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUnitsSearch('');
+                        setUnitOccupancyFilter('all');
+                      }}
+                      className="inline-flex items-center px-3 py-1.5 text-xs font-medium text-[#282366] hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {filteredUnitsByDepartment.map(({ department: dept, units: deptUnits }) => (
+                    <div key={dept} className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                          {dept}
+                        </h2>
+                        <span className="text-xs text-slate-400 tabular-nums">
+                          {deptUnits.length} {deptUnits.length === 1 ? 'unit' : 'units'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                        {deptUnits.map((unit) => {
+                          const tenant = ledger.tenants.find(
+                            (t) => t.id === unit.tenantId && t.status === 'Active'
+                          );
+                          return (
+                            <div
+                              key={unit.id}
+                              className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-3"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-800 rounded">
+                                    {unit.code}
+                                  </span>
+                                  <span className="text-sm font-semibold text-slate-900 truncate">
+                                    {tenant ? tenant.fullName : 'Vacant'}
+                                  </span>
+                                </div>
+                                <div className="text-xs text-slate-500 mt-1.5 tabular-nums">
+                                  {unit.label} · {formatPHP(unit.monthlyRent)}
+                                </div>
+                                {(unit.defaultParkingFee > 0 ||
+                                  (unit.parkingVehicleType && unit.parkingVehicleType !== 'None')) && (
+                                  <div className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">
+                                    Parking: {formatPHP(unit.defaultParkingFee)}
+                                    {unit.parkingVehicleType && unit.parkingVehicleType !== 'None'
+                                      ? ` · ${unit.parkingVehicleType}`
+                                      : ''}
+                                  </div>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setEditingUnit(unit)}
+                                aria-label={`Edit ${unit.code}`}
+                                className="p-2 text-slate-400 hover:text-slate-900 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors shrink-0 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {/* VIEW 4: TENANTS */}
           {activeTab === 'tenants' && (
             <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                  {(
+                    [
+                      { id: 'all', label: 'All Tenants' },
+                      { id: 'Active', label: 'Active' },
+                      { id: 'Moved out', label: 'Moved out' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setTenantStatusFilter(opt.id)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        tenantStatusFilter === opt.id
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-3 w-full sm:w-auto">
+                  <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                    {filteredTenants.length} of {ledger.tenants.length}
+                  </span>
+                  <div className="relative flex-1 sm:w-72">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={tenantsSearch}
+                      onChange={(e) => setTenantsSearch(e.target.value)}
+                      placeholder="Search tenant, unit, contact..."
+                      aria-label="Search tenants"
+                      className="w-full pl-8 pr-8 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                    />
+                    {tenantsSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setTenantsSearch('')}
+                        aria-label="Clear tenant search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -1424,46 +1750,56 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
-                    {ledger.tenants.map((tenant) => {
-                      const unit = ledger.units.find((u) => u.id === tenant.unitId);
-                      return (
-                        <tr key={tenant.id} className="hover:bg-slate-50/60">
-                          <td className="py-3.5 px-6 font-semibold text-slate-900">
-                            {tenant.fullName}
-                          </td>
-                          <td className="py-3.5 px-4 text-slate-700">
-                            {unit ? `${unit.code} · ${unit.label}` : 'Unassigned'}
-                          </td>
-                          <td className="py-3.5 px-4 text-slate-600 tabular-nums">
-                            {tenant.contactNumber || '—'}
-                          </td>
-                          <td className="py-3.5 px-4 text-slate-600 tabular-nums">
-                            {tenant.moveInDate}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium ${
-                                tenant.status === 'Active'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : 'bg-slate-100 text-slate-600'
-                              }`}
-                            >
-                              {tenant.status}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-6 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setEditingTenant(tenant)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                              Edit
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {filteredTenants.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-12 text-center text-sm text-slate-500">
+                          {tenantsSearch.trim()
+                            ? `No tenants matching "${tenantsSearch.trim()}".`
+                            : 'No tenants match the selected filter.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredTenants.map((tenant) => {
+                        const unit = ledger.units.find((u) => u.id === tenant.unitId);
+                        return (
+                          <tr key={tenant.id} className="hover:bg-slate-50/60">
+                            <td className="py-3.5 px-6 font-semibold text-slate-900">
+                              {tenant.fullName}
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-700">
+                              {unit ? `${unit.code} · ${unit.label}` : 'Unassigned'}
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-600 tabular-nums">
+                              {tenant.contactNumber || '—'}
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-600 tabular-nums">
+                              {tenant.moveInDate}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium ${
+                                  tenant.status === 'Active'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {tenant.status}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-6 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setEditingTenant(tenant)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                Edit
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>

@@ -502,11 +502,15 @@ export async function buildApp(): Promise<express.Express> {
 
   // Generate bills for a month
   app.post('/api/bills/generate', asyncHandler(async (req: Request, res: Response) => {
-    const { month } = req.body || {};
+    const { month, electricRate, waterRate } = req.body || {};
     if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
       return res.status(400).json({ error: 'Valid month (YYYY-MM) is required' });
     }
-    const result = store.generateBillsForMonth(month, 0, 0);
+    const result = store.generateBillsForMonth(
+      month,
+      Number(electricRate) > 0 ? Number(electricRate) : undefined,
+      Number(waterRate) > 0 ? Number(waterRate) : undefined
+    );
     await store.flush();
     res.json({ ...result, state: store.getState() });
   }));

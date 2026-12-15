@@ -92,12 +92,19 @@ export const BillingSlip: React.FC<BillingSlipProps> = ({
         </div>
 
         {/* Electric Bill */}
-        {bill.electric.previous > 0 ? (
+        {bill.electric.rate > 0 || bill.unpaidElectricAmount > 0 ? (
           <div>
             <div className="text-slate-800 uppercase tracking-wide">ELECTRIC BILL</div>
             <div className="flex items-baseline pl-3">
               <span className="tabular-nums text-slate-800 shrink-0">
-                Prev. {fmtNum(bill.electric.previous)} + Curr. {fmtNum(bill.electric.current)}
+                {bill.electric.rate > 0
+                  ? `${fmtInt(bill.electricUsed)} kWh × ${fmtInt(bill.electric.rate)}`
+                  : bill.electricCurrentAmount > 0
+                    ? `Current ₱${fmtNum(bill.electricCurrentAmount)}`
+                    : ''}
+                {bill.unpaidElectricAmount > 0
+                  ? `${bill.electric.rate > 0 || bill.electricCurrentAmount > 0 ? ' + ' : ''}Unpaid ₱${fmtNum(bill.unpaidElectricAmount)}`
+                  : ''}
               </span>
               <span className="receipt-leader" />
               <span className="font-bold tabular-nums text-slate-900 shrink-0">
@@ -118,12 +125,19 @@ export const BillingSlip: React.FC<BillingSlipProps> = ({
         )}
 
         {/* Water Bill */}
-        {bill.water.previous > 0 ? (
+        {bill.water.rate > 0 || bill.unpaidWaterAmount > 0 ? (
           <div>
             <div className="text-slate-800 uppercase tracking-wide">WATER BILL</div>
             <div className="flex items-baseline pl-3">
               <span className="tabular-nums text-slate-800 shrink-0">
-                Prev. {fmtNum(bill.water.previous)} + Curr. {fmtNum(bill.water.current)}
+                {bill.water.rate > 0
+                  ? `${fmtInt(bill.waterUsed)} m³ × ${fmtInt(bill.water.rate)}`
+                  : bill.waterCurrentAmount > 0
+                    ? `Current ₱${fmtNum(bill.waterCurrentAmount)}`
+                    : ''}
+                {bill.unpaidWaterAmount > 0
+                  ? `${bill.water.rate > 0 || bill.waterCurrentAmount > 0 ? ' + ' : ''}Unpaid ₱${fmtNum(bill.unpaidWaterAmount)}`
+                  : ''}
               </span>
               <span className="receipt-leader" />
               <span className="font-bold tabular-nums text-slate-900 shrink-0">
