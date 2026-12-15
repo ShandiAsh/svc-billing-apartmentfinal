@@ -1,5 +1,15 @@
 import express, { NextFunction, Request, Response } from 'express';
 import Stripe from 'stripe';
+import {
+  getDefaultAdminUsername,
+  getEnvAdminCredentials,
+  hashPassword,
+  issueAdminToken,
+  revokeAdminToken,
+  timingSafeStringEqual,
+  verifyAdminToken,
+  verifyPasswordHash,
+} from './auth.ts';
 import { store } from './store.ts';
 import { computeBill, DepartmentName, PaymentMethod } from '../src/types.ts';
 
@@ -78,13 +88,16 @@ export async function buildApp(): Promise<express.Express> {
 
       let event: Stripe.Event;
       try {
-        if (stripe && webhookSecret && typeof sig === 'string') {
+        if (stripe && webhookSecret) {
+          if (typeof sig !== 'string') {
+            return res.status(400).json({ error: 'Missing Stripe signature header.' });
+          }
           event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
-        } else if (stripe && Buffer.isBuffer(req.body)) {
+        } else if (stripe && !webhookSecret && process.env.NODE_ENV !== 'production' && Buffer.isBuffer(req.body)) {
           // Unsigned fallback only if webhook secret is unset in local dev
           event = JSON.parse(req.body.toString('utf-8')) as Stripe.Event;
         } else {
-          return res.status(400).json({ error: 'Stripe is not configured on the server.' });
+          return res.status(400).json({ error: 'Stripe webhook is not configured on the server.' });
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Invalid webhook signature';
@@ -136,6 +149,160 @@ export async function buildApp(): Promise<express.Express> {
 
   // JSON parser for all remaining routes
   app.use(express.json({ limit: '1mb' }));
+
+  const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+  const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+  const MAX_LOGIN_ATTEMPTS = 15;
+
+  function extractBearerToken(req: Request): string | null {
+    const auth = req.headers.authorization;
+    if (!auth || typeof auth !== 'string') return null;
+    if (!auth.startsWith('Bearer ')) return null;
+    const token = auth.slice(7).trim();
+    return token || null;
+  }
+
+  function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+    const token = extractBearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'Authentication required' });
+      return;
+    }
+    const session = verifyAdminToken(token);
+    if (!session) {
+      res.status(401).json({ error: 'Invalid or expired admin session' });
+      return;
+    }
+    next();
+  }
+
+  // Admin auth status (public — returns only non-sensitive status & provided username)
+  app.get('/api/auth/status', (req: Request, res: Response) => {
+    const token = extractBearerToken(req);
+    const session = token ? verifyAdminToken(token) : null;
+    const envCreds = getEnvAdminCredentials();
+    const claimed = store.getAdminCredential();
+    const needsSetup = !envCreds && !claimed;
+    const adminUsername = envCreds
+      ? envCreds.username
+      : claimed
+        ? claimed.username
+        : getDefaultAdminUsername();
+
+    res.json({
+      authenticated: Boolean(session),
+      username: session?.sub ?? null,
+      needsSetup,
+      adminUsername,
+    });
+  });
+
+  // One-time first-run admin setup (locked once claimed or when ADMIN_PASSWORD is set)
+  app.post('/api/auth/setup', asyncHandler(async (req: Request, res: Response) => {
+    if (getEnvAdminCredentials() || store.getAdminCredential()) {
+      return res.status(409).json({
+        error: 'Admin credentials are already configured. Please sign in.',
+      });
+    }
+    const { username, password } = req.body || {};
+    const resolvedUsername =
+      typeof username === 'string' && username.trim()
+        ? username.trim()
+        : getDefaultAdminUsername();
+
+    if (resolvedUsername.length > 64) {
+      return res.status(400).json({ error: 'Username must be 64 characters or fewer.' });
+    }
+    if (typeof password !== 'string' || password.length < 6 || password.length > 128) {
+      return res.status(400).json({
+        error: 'Password must be between 6 and 128 characters.',
+      });
+    }
+
+    const passwordHash = hashPassword(password);
+    const record = store.claimAdminCredential(resolvedUsername, passwordHash);
+    const token = issueAdminToken(record.username);
+    return res.status(201).json({
+      token,
+      username: record.username,
+    });
+  }));
+
+  // Admin sign in (no registration — provided admin account only)
+  app.post('/api/auth/login', (req: Request, res: Response) => {
+    const ip = req.ip || 'unknown';
+    const now = Date.now();
+    const entry = loginAttempts.get(ip);
+    if (entry && now < entry.resetAt && entry.count >= MAX_LOGIN_ATTEMPTS) {
+      return res.status(429).json({
+        error: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+      });
+    }
+
+    const { username, password } = req.body || {};
+    if (typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password) {
+      return res.status(400).json({ error: 'Username and password are required.' });
+    }
+
+    const envCreds = getEnvAdminCredentials();
+    const claimed = store.getAdminCredential();
+
+    if (!envCreds && !claimed) {
+      return res.status(409).json({
+        error: 'Admin password has not been set up yet.',
+      });
+    }
+
+    const submittedUser = username.trim().toLowerCase();
+    let valid = false;
+    let resolvedUsername = '';
+
+    if (envCreds) {
+      const userMatch = timingSafeStringEqual(
+        submittedUser,
+        envCreds.username.toLowerCase()
+      );
+      const passMatch = timingSafeStringEqual(password, envCreds.password);
+      valid = userMatch && passMatch;
+      resolvedUsername = envCreds.username;
+    } else if (claimed) {
+      const userMatch = timingSafeStringEqual(
+        submittedUser,
+        claimed.username.toLowerCase()
+      );
+      const passMatch = verifyPasswordHash(password, claimed.passwordHash);
+      valid = userMatch && passMatch;
+      resolvedUsername = claimed.username;
+    }
+
+    if (!valid) {
+      const current =
+        entry && now < entry.resetAt
+          ? { count: entry.count + 1, resetAt: entry.resetAt }
+          : { count: 1, resetAt: now + LOGIN_WINDOW_MS };
+      loginAttempts.set(ip, current);
+      return res.status(401).json({ error: 'Invalid username or password.' });
+    }
+
+    loginAttempts.delete(ip);
+    const token = issueAdminToken(resolvedUsername);
+    return res.json({
+      token,
+      username: resolvedUsername,
+    });
+  });
+
+  // Admin sign out (revokes current Bearer token)
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const token = extractBearerToken(req);
+    if (token) {
+      revokeAdminToken(token);
+    }
+    res.json({ ok: true });
+  });
+
+  // All remaining /api/* routes require a verified admin Bearer token
+  app.use('/api', requireAdmin);
 
   // Health & full initial state
   app.get('/api/state', (_req: Request, res: Response) => {
@@ -189,7 +356,7 @@ export async function buildApp(): Promise<express.Express> {
 
   // Create a unit (adds the floor/department first when it does not exist yet)
   app.post('/api/units', asyncHandler(async (req: Request, res: Response) => {
-    const { code, department, monthlyRent, defaultParkingFee } = req.body || {};
+    const { code, department, monthlyRent, defaultParkingFee, parkingVehicleType } = req.body || {};
     const rent = Number(monthlyRent);
     const parking = Number(defaultParkingFee);
     if (typeof code !== 'string' || !code.trim()) {
@@ -206,6 +373,7 @@ export async function buildApp(): Promise<express.Express> {
       department,
       monthlyRent: rent,
       defaultParkingFee: parking,
+      parkingVehicleType: typeof parkingVehicleType === 'string' ? parkingVehicleType : undefined,
     });
     if (!unit) return res.status(409).json({ error: 'A unit with that code already exists' });
     await store.flush();
@@ -243,17 +411,11 @@ export async function buildApp(): Promise<express.Express> {
 
   // Generate bills for a month
   app.post('/api/bills/generate', asyncHandler(async (req: Request, res: Response) => {
-    const { month, electricRate, waterRate } = req.body || {};
+    const { month } = req.body || {};
     if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
       return res.status(400).json({ error: 'Valid month (YYYY-MM) is required' });
     }
-    const eRate = Number(electricRate);
-    const wRate = Number(waterRate);
-    const result = store.generateBillsForMonth(
-      month,
-      Number.isFinite(eRate) && eRate >= 0 ? eRate : 19,
-      Number.isFinite(wRate) && wRate >= 0 ? wRate : 35
-    );
+    const result = store.generateBillsForMonth(month, 0, 0);
     await store.flush();
     res.json({ ...result, state: store.getState() });
   }));

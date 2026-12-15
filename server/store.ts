@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { createClient } from '@supabase/supabase-js';
 import {
   Bill,
@@ -13,13 +15,20 @@ import {
   Unit,
 } from '../src/types.ts';
 
+const LOCAL_LEDGER_PATH = path.resolve(process.cwd(), 'data', 'ledger.json');
+const LOCAL_ADMIN_AUTH_PATH = path.resolve(process.cwd(), 'data', '.admin-auth.json');
+
+export interface AdminCredentialRecord {
+  username: string;
+  passwordHash: string;
+  claimedAt: string;
+}
+
 function getSupabaseAdmin() {
   const url = process.env.SUPABASE_URL?.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !serviceRoleKey) {
-    throw new Error(
-      'SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set to persist the ledger.'
-    );
+    return null;
   }
   return createClient(url, serviceRoleKey, {
     auth: { persistSession: false },
@@ -82,6 +91,7 @@ function createInitialSeed(): LedgerState {
     department: DepartmentName;
     rent: number;
     parking: number;
+    vehicleType?: string;
     tenantName: string | null;
     contact?: string;
   }> = [
@@ -95,7 +105,7 @@ function createInitialSeed(): LedgerState {
 
     // Ground Floor (GF1 - GF2)
     { code: 'GF1', displayCode: 'G-1', label: 'Ground Floor 1', department: 'Ground Floor', rent: 7000, parking: 0, tenantName: 'Felipa Bolilla', contact: '09182345601' },
-    { code: 'GF2', displayCode: 'G-2', label: 'Ground Floor 2', department: 'Ground Floor', rent: 7000, parking: 500, tenantName: 'Mitch Russel', contact: '09182345602' },
+    { code: 'GF2', displayCode: 'G-2', label: 'Ground Floor 2', department: 'Ground Floor', rent: 7000, parking: 500, vehicleType: 'Motorcycle', tenantName: 'Mitch Russel', contact: '09182345602' },
 
     // 2nd Floor (2F1 - 2F5)
     { code: '2F1', displayCode: '2F-1', label: '2nd Floor 1', department: '2nd Floor', rent: 5500, parking: 0, tenantName: 'Ritchellyn Uy', contact: '09193456701' },
@@ -112,8 +122,8 @@ function createInitialSeed(): LedgerState {
     { code: '3F5', displayCode: '3F-5', label: '3rd Floor 5', department: '3rd Floor', rent: 5500, parking: 0, tenantName: 'Francis Panaban', contact: '09204567805' },
 
     // 4th Floor (4F1 - 4F6)
-    { code: '4F1', displayCode: '4F-1', label: '4th Floor 1', department: '4th Floor', rent: 5000, parking: 500, tenantName: 'Dano, Karl Joshua', contact: '09215678901' },
-    { code: '4F2', displayCode: '4F-2', label: '4th Floor 2', department: '4th Floor', rent: 6500, parking: 1000, tenantName: 'MS. ELIZA MARTINEZ', contact: '09215678902' },
+    { code: '4F1', displayCode: '4F-1', label: '4th Floor 1', department: '4th Floor', rent: 5000, parking: 500, vehicleType: 'Motorcycle', tenantName: 'Dano, Karl Joshua', contact: '09215678901' },
+    { code: '4F2', displayCode: '4F-2', label: '4th Floor 2', department: '4th Floor', rent: 6500, parking: 1000, vehicleType: 'Sedan / Car', tenantName: 'MS. ELIZA MARTINEZ', contact: '09215678902' },
     { code: '4F3', displayCode: '4F-3', label: '4th Floor 3', department: '4th Floor', rent: 5500, parking: 0, tenantName: 'Montellano, Calosa', contact: '09215678903' },
     { code: '4F4', displayCode: '4F-4', label: '4th Floor 4', department: '4th Floor', rent: 5500, parking: 0, tenantName: 'Liwagon, Marshi Mae', contact: '09215678904' },
     { code: '4F5', displayCode: '4F-5', label: '4th Floor 5', department: '4th Floor', rent: 5500, parking: 0, tenantName: 'Bolali, Rombeth', contact: '09215678905' },
@@ -147,6 +157,7 @@ function createInitialSeed(): LedgerState {
       department: item.department,
       monthlyRent: item.rent,
       defaultParkingFee: item.parking,
+      parkingVehicleType: item.vehicleType || '',
       notes: '',
       tenantId,
     });
@@ -171,8 +182,8 @@ function createInitialSeed(): LedgerState {
       parkingFee: 0,
       previousBalance: 0,
       previousBalanceLabel: 'Month of October',
-      electric: { previous: 4068, current: 4181, rate: 19 },
-      water: { previous: 2040, current: 2057, rate: 35 },
+      electric: { previous: 0, current: 2147, rate: 0 },
+      water: { previous: 0, current: 595, rate: 0 },
       otherFee: 0,
       otherFeeLabel: '',
       paidAmount: 0,
@@ -192,10 +203,11 @@ function createInitialSeed(): LedgerState {
       tenantName: 'MS. ELIZA MARTINEZ',
       rent: 6500,
       parkingFee: 1000,
+      parkingVehicleType: 'Sedan / Car',
       previousBalance: 59869,
       previousBalanceLabel: 'Month of October',
-      electric: { previous: 29861, current: 30182, rate: 19 },
-      water: { previous: 1824, current: 1844, rate: 35 },
+      electric: { previous: 0, current: 6099, rate: 0 },
+      water: { previous: 0, current: 700, rate: 0 },
       otherFee: 0,
       otherFeeLabel: '',
       paidAmount: 0,
@@ -217,8 +229,8 @@ function createInitialSeed(): LedgerState {
       parkingFee: 0,
       previousBalance: 0,
       previousBalanceLabel: 'Month of October',
-      electric: { previous: 1120, current: 1195, rate: 19 },
-      water: { previous: 410, current: 422, rate: 35 },
+      electric: { previous: 0, current: 1425, rate: 0 },
+      water: { previous: 0, current: 420, rate: 0 },
       otherFee: 0,
       otherFeeLabel: '',
       paidAmount: 6345,
@@ -240,8 +252,8 @@ function createInitialSeed(): LedgerState {
       parkingFee: 0,
       previousBalance: 0,
       previousBalanceLabel: 'Month of October',
-      electric: { previous: 5210, current: 5340, rate: 19 },
-      water: { previous: 880, current: 896, rate: 35 },
+      electric: { previous: 0, current: 2470, rate: 0 },
+      water: { previous: 0, current: 560, rate: 0 },
       otherFee: 0,
       otherFeeLabel: '',
       paidAmount: 10030,
@@ -263,8 +275,8 @@ function createInitialSeed(): LedgerState {
       parkingFee: 0,
       previousBalance: 0,
       previousBalanceLabel: 'Month of October',
-      electric: { previous: 2140, current: 2218, rate: 19 },
-      water: { previous: 615, current: 627, rate: 35 },
+      electric: { previous: 0, current: 1482, rate: 0 },
+      water: { previous: 0, current: 420, rate: 0 },
       otherFee: 0,
       otherFeeLabel: '',
       paidAmount: 7402,
@@ -284,10 +296,11 @@ function createInitialSeed(): LedgerState {
       tenantName: 'Dano, Karl Joshua',
       rent: 5000,
       parkingFee: 500,
+      parkingVehicleType: 'Motorcycle',
       previousBalance: 0,
       previousBalanceLabel: 'Month of October',
-      electric: { previous: 3100, current: 3180, rate: 19 },
-      water: { previous: 500, current: 515, rate: 35 },
+      electric: { previous: 0, current: 1520, rate: 0 },
+      water: { previous: 0, current: 525, rate: 0 },
       otherFee: 0,
       otherFeeLabel: '',
       paidAmount: 7545,
@@ -426,8 +439,8 @@ function createInitialSeed(): LedgerState {
     transactions,
     processedStripeEventIds: [],
     settings: {
-      defaultElectricRate: 19,
-      defaultWaterRate: 35,
+      defaultElectricRate: 0,
+      defaultWaterRate: 0,
       organizationName: 'SVC Property & Department Billing',
       autoGenerateDay: 1,
     },
@@ -436,38 +449,169 @@ function createInitialSeed(): LedgerState {
 
 class LedgerStore {
   private state: LedgerState = createInitialSeed();
+  private adminAuth: AdminCredentialRecord | null = null;
   private initialized = false;
 
   /**
-   * Loads the ledger from Supabase into memory. Must be awaited once before
-   * the store is used; seeds the row on first run. Business-logic mutators
-   * below only touch the in-memory copy — call `flush()` to persist.
+   * Loads the ledger from Supabase into memory if configured, otherwise falls
+   * back to data/ledger.json or the built-in seed. Must be awaited once before
+   * the store is used.
    */
   async init(): Promise<void> {
     if (this.initialized) return;
+    this.loadAdminAuth();
     const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from('ledger_state')
-      .select('state')
-      .eq('id', 1)
-      .maybeSingle();
-    if (error) throw error;
-    if (data) {
-      this.state = data.state as LedgerState;
-    } else {
-      this.state = createInitialSeed();
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('ledger_state')
+          .select('state')
+          .eq('id', 1)
+          .maybeSingle();
+        if (error) throw error;
+        if (data) {
+          this.state = data.state as LedgerState;
+          if (this.normalizeUtilityBills()) {
+            await this.flush();
+          }
+          this.initialized = true;
+          return;
+        }
+        this.loadLocalOrSeed();
+        this.normalizeUtilityBills();
+        await this.flush();
+        this.initialized = true;
+        return;
+      } catch (err) {
+        console.warn(
+          '[AI Studio] Supabase unavailable — falling back to local ledger:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+    this.loadLocalOrSeed();
+    if (this.normalizeUtilityBills()) {
       await this.flush();
     }
     this.initialized = true;
   }
 
-  /** Persists the current in-memory state to Supabase (triggers Realtime). */
+  /** One-time migration for legacy meter-reading bills (rate > 0) to manual amount mode. */
+  private normalizeUtilityBills(): boolean {
+    let changed = false;
+    for (const bill of this.state.bills) {
+      if (bill.electric && bill.electric.rate > 0) {
+        const amount =
+          Math.round(
+            Math.max(0, bill.electric.current - bill.electric.previous) * bill.electric.rate * 100
+          ) / 100;
+        bill.electric = { previous: 0, current: amount, rate: 0 };
+        changed = true;
+      }
+      if (bill.water && bill.water.rate > 0) {
+        const amount =
+          Math.round(
+            Math.max(0, bill.water.current - bill.water.previous) * bill.water.rate * 100
+          ) / 100;
+        bill.water = { previous: 0, current: amount, rate: 0 };
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  private loadAdminAuth(): void {
+    try {
+      if (fs.existsSync(LOCAL_ADMIN_AUTH_PATH)) {
+        const raw = fs.readFileSync(LOCAL_ADMIN_AUTH_PATH, 'utf-8');
+        const parsed = JSON.parse(raw) as Partial<AdminCredentialRecord>;
+        if (
+          parsed &&
+          typeof parsed.username === 'string' &&
+          parsed.username.trim() &&
+          typeof parsed.passwordHash === 'string' &&
+          parsed.passwordHash.includes(':')
+        ) {
+          this.adminAuth = {
+            username: parsed.username.trim(),
+            passwordHash: parsed.passwordHash,
+            claimedAt: parsed.claimedAt || new Date().toISOString(),
+          };
+        }
+      }
+    } catch {
+      this.adminAuth = null;
+    }
+  }
+
+  getAdminCredential(): AdminCredentialRecord | null {
+    return this.adminAuth;
+  }
+
+  claimAdminCredential(username: string, passwordHash: string): AdminCredentialRecord {
+    if (this.adminAuth) {
+      throw new Error('Admin account has already been configured.');
+    }
+    const record: AdminCredentialRecord = {
+      username: username.trim(),
+      passwordHash,
+      claimedAt: new Date().toISOString(),
+    };
+    this.adminAuth = record;
+    try {
+      fs.mkdirSync(path.dirname(LOCAL_ADMIN_AUTH_PATH), { recursive: true });
+      fs.writeFileSync(LOCAL_ADMIN_AUTH_PATH, JSON.stringify(record, null, 2), {
+        encoding: 'utf-8',
+        mode: 0o600,
+      });
+    } catch {
+      // Ephemeral/read-only filesystem — remains in memory for the running process
+    }
+    return record;
+  }
+
+  private loadLocalOrSeed(): void {
+    try {
+      if (fs.existsSync(LOCAL_LEDGER_PATH)) {
+        const raw = fs.readFileSync(LOCAL_LEDGER_PATH, 'utf-8');
+        const parsed = JSON.parse(raw) as LedgerState;
+        if (parsed && Array.isArray(parsed.departments) && Array.isArray(parsed.units)) {
+          this.state = parsed;
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn(
+        '[AI Studio] Could not read data/ledger.json — using default seed:',
+        err instanceof Error ? err.message : err
+      );
+    }
+    this.state = createInitialSeed();
+  }
+
+  /** Persists the current in-memory state to Supabase (or local JSON fallback). */
   async flush(): Promise<void> {
     const supabase = getSupabaseAdmin();
-    const { error } = await supabase
-      .from('ledger_state')
-      .upsert({ id: 1, state: this.state, updated_at: new Date().toISOString() });
-    if (error) throw error;
+    if (supabase) {
+      try {
+        const { error } = await supabase
+          .from('ledger_state')
+          .upsert({ id: 1, state: this.state, updated_at: new Date().toISOString() });
+        if (error) throw error;
+        return;
+      } catch (err) {
+        console.warn(
+          '[AI Studio] Supabase flush failed — persisting locally:',
+          err instanceof Error ? err.message : err
+        );
+      }
+    }
+    try {
+      fs.mkdirSync(path.dirname(LOCAL_LEDGER_PATH), { recursive: true });
+      fs.writeFileSync(LOCAL_LEDGER_PATH, JSON.stringify(this.state, null, 2), 'utf-8');
+    } catch {
+      // Ephemeral/read-only filesystem — state remains in memory
+    }
   }
 
   getState(): LedgerState {
@@ -484,72 +628,6 @@ class LedgerStore {
     return dept;
   }
 
-  updateUnit(unitId: string, patch: Partial<Pick<Unit, 'monthlyRent' | 'defaultParkingFee' | 'notes'>>): Unit | null {
-    const unit = this.state.units.find((u) => u.id === unitId);
-    if (!unit) return null;
-    if (typeof patch.monthlyRent === 'number' && Number.isFinite(patch.monthlyRent)) {
-      unit.monthlyRent = Math.max(0, patch.monthlyRent);
-    }
-    if (typeof patch.defaultParkingFee === 'number' && Number.isFinite(patch.defaultParkingFee)) {
-      unit.defaultParkingFee = Math.max(0, patch.defaultParkingFee);
-    }
-    if (typeof patch.notes === 'string') {
-      unit.notes = patch.notes;
-    }
-    return unit;
-  }
-
-  createUnit(input: {
-    code: string;
-    department: string;
-    monthlyRent: number;
-    defaultParkingFee: number;
-  }): Unit | null {
-    const code = input.code.trim().toUpperCase().replace(/\s+/g, '');
-    const department = input.department.trim();
-    if (!code || !department) return null;
-    if (this.state.units.some((u) => u.code.toUpperCase() === code)) return null;
-
-    let dept = this.state.departments.find((d) => d.id === department);
-    if (!dept) {
-      dept = {
-        id: department,
-        code: this.nextDepartmentCode(department),
-        payoutMode: 'manual',
-        stripeDestinationId: '',
-        bankAccountLabel: '',
-        autoDeductStripeFee: true,
-        managerName: '',
-      };
-      this.state.departments.push(dept);
-    }
-
-    const match = code.match(/^(.+?)(\d+)$/);
-    const unit: Unit = {
-      id: `unit_${code}`,
-      code,
-      displayCode: match ? `${match[1]}-${match[2]}` : code,
-      label: `${dept.id} ${code}`,
-      department: dept.id,
-      monthlyRent: Math.max(0, input.monthlyRent),
-      defaultParkingFee: Math.max(0, input.defaultParkingFee),
-      notes: '',
-      tenantId: null,
-    };
-    this.state.units.push(unit);
-    return unit;
-  }
-
-  private nextDepartmentCode(name: string): string {
-    const baseCode = name.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'NEW';
-    let deptCode = `DEPT-${baseCode}`;
-    let suffix = 2;
-    while (this.state.departments.some((d) => d.code === deptCode)) {
-      deptCode = `DEPT-${baseCode}${suffix++}`;
-    }
-    return deptCode;
-  }
-
   addDepartment(input: {
     name: string;
     code?: string;
@@ -560,8 +638,9 @@ class LedgerStore {
     unitPrefix?: string;
     monthlyRent?: number;
     defaultParkingFee?: number;
+    parkingVehicleType?: string;
   }): { department: DepartmentConfig; unitsCreated: Unit[] } {
-    const name = input.name?.trim() || '';
+    const name = input.name.trim();
     if (!name) {
       throw new Error('Floor / building name is required.');
     }
@@ -585,7 +664,9 @@ class LedgerStore {
       .replace(/[^A-Z0-9]/g, '')
       .slice(0, 6) || 'FL';
 
-    const code = input.code?.trim().toUpperCase() || `DEPT-${rawPrefix}`;
+    const code =
+      input.code?.trim().toUpperCase() ||
+      `DEPT-${rawPrefix}`;
 
     const department: DepartmentConfig = {
       id: name,
@@ -595,7 +676,8 @@ class LedgerStore {
           ? input.payoutMode
           : 'instant',
       stripeDestinationId: '',
-      bankAccountLabel: input.bankAccountLabel?.trim() || `SVC ${name} Settlement`,
+      bankAccountLabel:
+        input.bankAccountLabel?.trim() || `SVC ${name} Settlement`,
       autoDeductStripeFee: true,
       managerName: input.managerName?.trim() || 'Property Desk',
     };
@@ -605,6 +687,10 @@ class LedgerStore {
     const count = Math.min(30, Math.max(0, Math.floor(Number(input.unitCount) || 0)));
     const rent = Math.max(0, Number(input.monthlyRent) || 0);
     const parking = Math.max(0, Number(input.defaultParkingFee) || 0);
+    const vehicleType =
+      typeof input.parkingVehicleType === 'string' && input.parkingVehicleType.trim() !== 'None'
+        ? input.parkingVehicleType.trim().slice(0, 60)
+        : '';
     const unitsCreated: Unit[] = [];
 
     let num = 1;
@@ -626,6 +712,7 @@ class LedgerStore {
         department: name,
         monthlyRent: rent,
         defaultParkingFee: parking,
+        parkingVehicleType: vehicleType,
         notes: '',
         tenantId: null,
       };
@@ -635,6 +722,100 @@ class LedgerStore {
     }
 
     return { department, unitsCreated };
+  }
+
+  createUnit(input: {
+    code: string;
+    department: DepartmentName;
+    monthlyRent: number;
+    defaultParkingFee: number;
+    parkingVehicleType?: string;
+    label?: string;
+    displayCode?: string;
+  }): Unit | null {
+    const code = input.code.trim().toUpperCase();
+    const department = input.department.trim();
+    if (!code || !department) return null;
+
+    if (
+      this.state.units.some(
+        (u) => u.code.toLowerCase() === code.toLowerCase() || u.id === `unit_${code}`
+      )
+    ) {
+      return null;
+    }
+
+    const existingDept = this.state.departments.find(
+      (d) => d.id.toLowerCase() === department.toLowerCase()
+    );
+    const resolvedDeptName = existingDept ? existingDept.id : department;
+    if (!existingDept) {
+      const prefix =
+        department
+          .replace(/[^a-zA-Z0-9]+/g, ' ')
+          .trim()
+          .split(/\s+/)
+          .map((w) => (/^\d/.test(w) ? w.replace(/[^0-9a-zA-Z]/g, '').slice(0, 2) : w[0]))
+          .join('')
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, '')
+          .slice(0, 6) || 'FL';
+
+      this.state.departments.push({
+        id: resolvedDeptName,
+        code: `DEPT-${prefix}`,
+        payoutMode: 'instant',
+        stripeDestinationId: '',
+        bankAccountLabel: `SVC ${resolvedDeptName} Settlement`,
+        autoDeductStripeFee: true,
+        managerName: 'Property Desk',
+      });
+    }
+
+    const displayCode =
+      input.displayCode?.trim() ||
+      code.replace(/^(\d*[A-Z]+)(\d+)$/, '$1-$2');
+
+    const unit: Unit = {
+      id: `unit_${code}`,
+      code,
+      displayCode,
+      label: input.label?.trim() || `${resolvedDeptName} ${code}`,
+      department: resolvedDeptName,
+      monthlyRent: Math.max(0, Number(input.monthlyRent) || 0),
+      defaultParkingFee: Math.max(0, Number(input.defaultParkingFee) || 0),
+      parkingVehicleType:
+        typeof input.parkingVehicleType === 'string' && input.parkingVehicleType.trim() !== 'None'
+          ? input.parkingVehicleType.trim().slice(0, 60)
+          : '',
+      notes: '',
+      tenantId: null,
+    };
+
+    this.state.units.push(unit);
+    return unit;
+  }
+
+  updateUnit(
+    unitId: string,
+    patch: Partial<Pick<Unit, 'monthlyRent' | 'defaultParkingFee' | 'parkingVehicleType' | 'notes'>>
+  ): Unit | null {
+    const unit = this.state.units.find((u) => u.id === unitId);
+    if (!unit) return null;
+    if (typeof patch.monthlyRent === 'number' && Number.isFinite(patch.monthlyRent)) {
+      unit.monthlyRent = Math.max(0, patch.monthlyRent);
+    }
+    if (typeof patch.defaultParkingFee === 'number' && Number.isFinite(patch.defaultParkingFee)) {
+      unit.defaultParkingFee = Math.max(0, patch.defaultParkingFee);
+    }
+    if (typeof patch.parkingVehicleType === 'string') {
+      const cleaned = patch.parkingVehicleType.trim();
+      unit.parkingVehicleType = cleaned === 'None' ? '' : cleaned.slice(0, 60);
+    }
+    if (typeof patch.notes === 'string') {
+      unit.notes = patch.notes;
+    }
+    return unit;
   }
 
   upsertTenant(input: {
@@ -715,8 +896,8 @@ class LedgerStore {
 
   generateBillsForMonth(
     month: string,
-    electricRate: number,
-    waterRate: number
+    _electricRate = 0,
+    _waterRate = 0
   ): { created: Bill[]; monthLabel: string } {
     const monthLabel = formatMonthLabel(month);
     const prevMonthShort = getPreviousMonthShortName(month);
@@ -735,7 +916,6 @@ class LedgerStore {
       if (existing) continue;
 
       const lastBill = this.findLastBill(unit.id, month);
-      // Meters belong to the unit, but debt belongs to the tenant
       const prevBal =
         lastBill && lastBill.tenantId === tenant.id
           ? computeBill(lastBill).remainingBalance
@@ -758,17 +938,18 @@ class LedgerStore {
         tenantName: tenant.fullName,
         rent: unit.monthlyRent,
         parkingFee: unit.defaultParkingFee,
+        parkingVehicleType: unit.parkingVehicleType || '',
         previousBalance: prevBal,
         previousBalanceLabel: prevLabel,
         electric: {
-          previous: lastBill ? lastBill.electric.current : 0,
-          current: lastBill ? lastBill.electric.current : 0,
-          rate: electricRate,
+          previous: 0,
+          current: 0,
+          rate: 0,
         },
         water: {
-          previous: lastBill ? lastBill.water.current : 0,
-          current: lastBill ? lastBill.water.current : 0,
-          rate: waterRate,
+          previous: 0,
+          current: 0,
+          rate: 0,
         },
         otherFee: 0,
         otherFeeLabel: '',
@@ -780,12 +961,12 @@ class LedgerStore {
       created.push(bill);
     }
 
-    this.state.settings.defaultElectricRate = electricRate;
-    this.state.settings.defaultWaterRate = waterRate;
+    this.state.settings.defaultElectricRate = 0;
+    this.state.settings.defaultWaterRate = 0;
     return { created, monthLabel };
   }
 
-  /** Re-pull previous balance + meter readings from the unit's last bill. */
+  /** Re-pull previous unpaid balance from the unit's last bill. */
   refreshPrevious(billId: string): Bill | null {
     const bill = this.state.bills.find((b) => b.id === billId);
     if (!bill) return null;
@@ -797,8 +978,6 @@ class LedgerStore {
         ? computeBill(lastBill).remainingBalance
         : 0;
     bill.previousBalanceLabel = `Month of ${lastBill.monthLabel.split(' ')[0]}`;
-    bill.electric = { ...bill.electric, previous: lastBill.electric.current };
-    bill.water = { ...bill.water, previous: lastBill.water.current };
     bill.updatedAt = new Date().toISOString();
     return bill;
   }
@@ -808,6 +987,7 @@ class LedgerStore {
     patch: Partial<{
       rent: number;
       parkingFee: number;
+      parkingVehicleType: string;
       previousBalance: number;
       previousBalanceLabel: string;
       electric: { previous: number; current: number; rate: number };
@@ -824,6 +1004,10 @@ class LedgerStore {
 
     if (typeof patch.rent === 'number') bill.rent = Math.max(0, patch.rent);
     if (typeof patch.parkingFee === 'number') bill.parkingFee = Math.max(0, patch.parkingFee);
+    if (typeof patch.parkingVehicleType === 'string') {
+      const cleaned = patch.parkingVehicleType.trim();
+      bill.parkingVehicleType = cleaned === 'None' ? '' : cleaned.slice(0, 60);
+    }
     if (typeof patch.previousBalance === 'number')
       bill.previousBalance = Math.max(0, patch.previousBalance);
     if (typeof patch.previousBalanceLabel === 'string')
@@ -832,14 +1016,14 @@ class LedgerStore {
       bill.electric = {
         previous: Math.max(0, Number(patch.electric.previous) || 0),
         current: Math.max(0, Number(patch.electric.current) || 0),
-        rate: Math.max(0, Number(patch.electric.rate) || 0),
+        rate: 0,
       };
     }
     if (patch.water) {
       bill.water = {
         previous: Math.max(0, Number(patch.water.previous) || 0),
         current: Math.max(0, Number(patch.water.current) || 0),
-        rate: Math.max(0, Number(patch.water.rate) || 0),
+        rate: 0,
       };
     }
     if (typeof patch.otherFee === 'number') bill.otherFee = Math.max(0, patch.otherFee);

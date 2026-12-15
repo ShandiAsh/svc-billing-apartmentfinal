@@ -1,23 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { saveAs } from 'file-saver';
 import {
   Building2,
   CreditCard,
   FileText,
   LayoutDashboard,
+  LogOut,
   Menu,
   Pencil,
   Plus,
   Printer,
   Radio,
   Receipt,
+  ShieldCheck,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
+import { AdminLoginView } from './components/AdminLoginView';
 import { BillDrawer } from './components/BillDrawer';
 import { SVC_LOGO_URL } from './components/BillingSlip';
 import { DepartmentReportsView } from './components/DepartmentReportsView';
-import { FloorBuildingDrawer } from './components/FloorDrawer';
+import { FloorBuildingDrawer } from './components/FloorBuildingDrawer';
 import { PrintModal } from './components/PrintModal';
 import { StripeAutomationView } from './components/StripeAutomationView';
 import { TenantDrawer } from './components/TenantDrawer';
@@ -56,6 +60,18 @@ const AVAILABLE_MONTHS = [
 ];
 
 export default function App() {
+  // Admin session (Bearer token held strictly in React memory)
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [adminUsername, setAdminUsername] = useState('admin');
+  const [signedInUsername, setSignedInUsername] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [pendingStripeSessionId, setPendingStripeSessionId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('stripe_session_id');
+  });
+
   const [ledger, setLedger] = useState<LedgerState | null>(null);
   const [stripeStatus, setStripeStatus] = useState<StripeStatus>({
     configured: false,
@@ -63,7 +79,7 @@ export default function App() {
     mode: 'unconfigured',
   });
   const [wsConnected, setWsConnected] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
@@ -71,9 +87,6 @@ export default function App() {
   const [deptFilter, setDeptFilter] = useState<'All' | DepartmentName>('All');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Billing generation rates
-  const [electricRate, setElectricRate] = useState('19');
-  const [waterRate, setWaterRate] = useState('35');
   const [generating, setGenerating] = useState(false);
 
   // Drawers & Modals
@@ -83,7 +96,6 @@ export default function App() {
     undefined
   );
   const [addingFloorBuilding, setAddingFloorBuilding] = useState(false);
-  const floorUnitResolverRef = useRef<((unit: Unit | null) => void) | null>(null);
   const [printTargets, setPrintTargets] = useState<{
     title: string;
     bills: BillComputed[];
@@ -101,39 +113,80 @@ export default function App() {
     }, 4500);
   }, []);
 
-  const fetchInitialState = useCallback(async () => {
+  const refreshAuthStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/state');
+      const res = await fetch('/api/auth/status');
+      if (res.ok) {
+        const data = await res.json();
+        setNeedsSetup(Boolean(data.needsSetup));
+        if (typeof data.adminUsername === 'string' && data.adminUsername) {
+          setAdminUsername(data.adminUsername);
+        }
+      }
+    } catch {
+      // Fall back to default login state
+    } finally {
+      setAuthChecked(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshAuthStatus();
+  }, [refreshAuthStatus]);
+
+  const apiFetch = useCallback(
+    async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+      const headers = new Headers(init.headers);
+      if (authToken) {
+        headers.set('Authorization', `Bearer ${authToken}`);
+      }
+      const res = await fetch(input, { ...init, headers });
+      if (res.status === 401) {
+        setAuthToken(null);
+        setSignedInUsername(null);
+        setLedger(null);
+        setAuthNotice('Your admin session expired. Please sign in again.');
+        refreshAuthStatus();
+      }
+      return res;
+    },
+    [authToken, refreshAuthStatus]
+  );
+
+  const fetchInitialState = useCallback(async () => {
+    if (!authToken) return;
+    setLoading(true);
+    try {
+      const res = await apiFetch('/api/state');
+      if (res.status === 401) return;
       if (!res.ok) throw new Error('Failed to load ledger state');
       const data = await res.json();
       setLedger(data.state);
       setStripeStatus(data.stripe);
-      if (data.state?.settings) {
-        setElectricRate(String(data.state.settings.defaultElectricRate));
-        setWaterRate(String(data.state.settings.defaultWaterRate));
-      }
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to connect to server');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [apiFetch, authToken]);
 
-  // Initial load + Stripe Checkout return verification
+  // Authenticated load + Stripe Checkout return verification
   useEffect(() => {
+    if (!authToken) return;
     fetchInitialState();
 
-    const params = new URLSearchParams(window.location.search);
-    const sessionId = params.get('stripe_session_id');
-    if (sessionId) {
-      fetch('/api/stripe/verify-session', {
+    if (pendingStripeSessionId) {
+      const sessionId = pendingStripeSessionId;
+      setPendingStripeSessionId(null);
+      apiFetch('/api/stripe/verify-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId }),
       })
-        .then((r) => r.json())
+        .then((r) => (r.ok ? r.json() : null))
         .then((res) => {
+          if (!res) return;
           if (res.state) setLedger(res.state);
           if (res.settled) {
             showToast('Stripe payment verified and applied to department ledger.');
@@ -142,7 +195,7 @@ export default function App() {
         })
         .catch(() => {});
     }
-  }, [fetchInitialState, showToast]);
+  }, [authToken, apiFetch, fetchInitialState, pendingStripeSessionId, showToast]);
 
   // Realtime ledger sync across departments via Supabase Realtime.
   // The server writes the whole ledger as one row after every mutation;
@@ -154,7 +207,7 @@ export default function App() {
 
   useEffect(() => {
     const client = supabase;
-    if (!client) {
+    if (!client || !authToken) {
       setWsConnected(false);
       return;
     }
@@ -192,7 +245,7 @@ export default function App() {
     return () => {
       client.removeChannel(channel);
     };
-  }, [showToast]);
+  }, [authToken, showToast]);
 
   const computedBills = useMemo(() => {
     if (!ledger) return [];
@@ -251,15 +304,14 @@ export default function App() {
   const handleGenerateBills = async () => {
     setGenerating(true);
     try {
-      const res = await fetch('/api/bills/generate', {
+      const res = await apiFetch('/api/bills/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           month: selectedMonth,
-          electricRate: Number(electricRate) || 19,
-          waterRate: Number(waterRate) || 35,
         }),
       });
+      if (!res.ok) return;
       const data = await res.json();
       if (data.state) setLedger(data.state);
       showToast(
@@ -273,13 +325,24 @@ export default function App() {
   };
 
   const handleSaveBill = async (billId: string, patch: Partial<Bill>) => {
-    const res = await fetch(`/api/bills/${encodeURIComponent(billId)}`, {
+    const res = await apiFetch(`/api/bills/${encodeURIComponent(billId)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     });
+    if (!res.ok) return;
     const data = await res.json();
     if (data.state) setLedger(data.state);
+  };
+
+  const handleRefreshPreviousBill = async (billId: string): Promise<Bill | null> => {
+    const res = await apiFetch(`/api/bills/${encodeURIComponent(billId)}/refresh-previous`, {
+      method: 'POST',
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.state) setLedger(data.state);
+    return (data.bill ?? data) as Bill;
   };
 
   const handleRecordPayment = async (input: {
@@ -289,11 +352,12 @@ export default function App() {
     receivedBy: string;
     reference?: string;
   }) => {
-    const res = await fetch('/api/payments', {
+    const res = await apiFetch('/api/payments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
+    if (!res.ok) return;
     const data = await res.json();
     if (data.state) setLedger(data.state);
   };
@@ -302,7 +366,7 @@ export default function App() {
     billId: string,
     customAmount?: number
   ): Promise<string | null> => {
-    const res = await fetch('/api/stripe/checkout', {
+    const res = await apiFetch('/api/stripe/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ billId, customAmount }),
@@ -319,7 +383,7 @@ export default function App() {
     billId: string,
     amount?: number
   ) => {
-    const res = await fetch('/api/stripe/sandbox-webhook', {
+    const res = await apiFetch('/api/stripe/sandbox-webhook', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ billId, amount }),
@@ -331,13 +395,14 @@ export default function App() {
 
   const handleUpdateUnit = async (
     unitId: string,
-    patch: Partial<Pick<Unit, 'monthlyRent' | 'defaultParkingFee' | 'notes'>>
+    patch: Partial<Pick<Unit, 'monthlyRent' | 'defaultParkingFee' | 'parkingVehicleType' | 'notes'>>
   ) => {
-    const res = await fetch(`/api/units/${encodeURIComponent(unitId)}`, {
+    const res = await apiFetch(`/api/units/${encodeURIComponent(unitId)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
     });
+    if (!res.ok) return;
     const data = await res.json();
     if (data.state) setLedger(data.state);
   };
@@ -352,11 +417,26 @@ export default function App() {
     status: 'Active' | 'Moved out';
     notes: string;
   }) => {
-    const res = await fetch('/api/tenants', {
+    const res = await apiFetch('/api/tenants', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.state) setLedger(data.state);
+  };
+
+  const handleUpdateDepartment = async (
+    id: DepartmentName,
+    patch: Partial<DepartmentConfig>
+  ) => {
+    const res = await apiFetch(`/api/departments/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) return;
     const data = await res.json();
     if (data.state) setLedger(data.state);
   };
@@ -371,8 +451,9 @@ export default function App() {
     unitPrefix: string;
     monthlyRent: number;
     defaultParkingFee: number;
+    parkingVehicleType: string;
   }) => {
-    const res = await fetch('/api/departments', {
+    const res = await apiFetch('/api/departments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -382,40 +463,12 @@ export default function App() {
       throw new Error(data.error || 'Unable to add floor / building');
     }
     if (data.state) setLedger(data.state);
-    const createdCount = data.unitsCreated?.length || data.units?.length || 0;
+    const createdCount = data.unitsCreated?.length || 0;
     showToast(
       createdCount > 0
         ? `Added ${data.department.id} with ${createdCount} unit${createdCount === 1 ? '' : 's'}.`
         : `Added ${data.department.id}.`
     );
-    // If opened from the tenant form, hand back the first new vacant unit
-    floorUnitResolverRef.current?.(data.unitsCreated?.[0] ?? data.units?.[0] ?? null);
-    floorUnitResolverRef.current = null;
-  };
-
-  const handleFloorDrawerClose = () => {
-    setAddingFloorBuilding(false);
-    floorUnitResolverRef.current?.(null);
-    floorUnitResolverRef.current = null;
-  };
-
-  const handleOpenFloorDrawerForTenant = (): Promise<Unit | null> =>
-    new Promise<Unit | null>((resolve) => {
-      floorUnitResolverRef.current = resolve;
-      setAddingFloorBuilding(true);
-    });
-
-  const handleUpdateDepartment = async (
-    id: DepartmentName,
-    patch: Partial<DepartmentConfig>
-  ) => {
-    const res = await fetch(`/api/departments/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    const data = await res.json();
-    if (data.state) setLedger(data.state);
   };
 
   const handleExecutePayout = async (input: {
@@ -424,7 +477,7 @@ export default function App() {
     method: 'Stripe Payout' | 'Bank Payout';
     month: string;
   }) => {
-    const res = await fetch('/api/payouts', {
+    const res = await apiFetch('/api/payouts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -437,11 +490,44 @@ export default function App() {
   };
 
   const handleDeleteTransaction = async (txnId: string) => {
-    const res = await fetch(`/api/transactions/${encodeURIComponent(txnId)}`, {
+    const res = await apiFetch(`/api/transactions/${encodeURIComponent(txnId)}`, {
       method: 'DELETE',
     });
+    if (!res.ok) return;
     const data = await res.json();
     if (data.state) setLedger(data.state);
+  };
+
+  const handleExportCsv = async (departmentFilter: 'All' | DepartmentName) => {
+    const res = await apiFetch(
+      `/api/transactions/export?department=${encodeURIComponent(departmentFilter)}`
+    );
+    if (!res.ok) return;
+    const blob = await res.blob();
+    saveAs(blob, 'svc-transactions-report.csv');
+  };
+
+  const handleLogout = async () => {
+    if (authToken) {
+      try {
+        await fetch('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${authToken}` },
+        });
+      } catch {
+        // Clear local session regardless of network outcome
+      }
+    }
+    setAuthToken(null);
+    setSignedInUsername(null);
+    setLedger(null);
+    setAuthNotice(null);
+    setEditingBillId(null);
+    setEditingUnit(null);
+    setEditingTenant(undefined);
+    setAddingFloorBuilding(false);
+    setPrintTargets(null);
+    refreshAuthStatus();
   };
 
   const handleFloorMatrixClick = (unit: Unit) => {
@@ -474,7 +560,33 @@ export default function App() {
     });
   };
 
-  if (loading) {
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="text-sm text-slate-500">Checking administrator session...</div>
+      </div>
+    );
+  }
+
+  if (!authToken) {
+    return (
+      <AdminLoginView
+        needsSetup={needsSetup}
+        adminUsername={adminUsername}
+        initialNotice={authNotice}
+        onAuthenticated={(token, username) => {
+          setLoading(true);
+          setError(null);
+          setAuthToken(token);
+          setSignedInUsername(username);
+          setNeedsSetup(false);
+          setAuthNotice(null);
+        }}
+      />
+    );
+  }
+
+  if (loading || (!ledger && !error)) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-sm text-slate-500">Loading SVC Billing &amp; Payouts...</div>
@@ -562,7 +674,7 @@ export default function App() {
                 SVC Billing
               </div>
               <div className="text-[10px] font-semibold tracking-wider text-slate-500 uppercase truncate">
-                24 Units · Dept Payouts
+                {ledger.units.length} Units · Dept Payouts
               </div>
             </div>
           </div>
@@ -606,8 +718,8 @@ export default function App() {
             Floor Matrix
           </div>
           <div className="space-y-3">
-            {ledger.departments.map((deptConfig) => {
-              const dept = deptConfig.id;
+            {ledger.departments.map((d) => {
+              const dept = d.id;
               const deptUnits = ledger.units.filter((u) => u.department === dept);
               return (
                 <div key={dept}>
@@ -644,19 +756,37 @@ export default function App() {
           </div>
         </div>
 
-        {/* Real-time WebSocket Stream Status Footer */}
-        <div className="px-4 py-3 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Radio
-              className={`w-3.5 h-3.5 ${
-                wsConnected ? 'text-emerald-600' : 'text-amber-500'
-              }`}
-            />
-            <span>{wsConnected ? 'Real-time synced' : 'Reconnecting'}</span>
+        {/* Admin Account + Real-time Stream Footer */}
+        <div className="border-t border-slate-100">
+          <div className="px-4 py-2.5 flex items-center justify-between gap-2 bg-slate-50/70 border-b border-slate-100">
+            <div className="flex items-center gap-2 min-w-0">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#282366] shrink-0" />
+              <span className="text-xs font-medium text-slate-700 truncate">
+                {signedInUsername || adminUsername}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 rounded-md transition-colors cursor-pointer shrink-0"
+            >
+              <LogOut className="w-3 h-3" />
+              Sign out
+            </button>
           </div>
-          <span className="font-mono text-[10px] text-slate-400">
-            {stripeStatus.configured ? 'Stripe Live' : 'Sandbox'}
-          </span>
+          <div className="px-4 py-3 text-xs text-slate-500 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Radio
+                className={`w-3.5 h-3.5 ${
+                  wsConnected ? 'text-emerald-600' : 'text-amber-500'
+                }`}
+              />
+              <span>{wsConnected ? 'Real-time synced' : 'Reconnecting'}</span>
+            </div>
+            <span className="font-mono text-[10px] text-slate-400">
+              {stripeStatus.configured ? 'Stripe Live' : 'Sandbox'}
+            </span>
+          </div>
         </div>
       </aside>
 
@@ -714,7 +844,7 @@ export default function App() {
                 {activeTab === 'dashboard' &&
                   `${formatMonthLabel(selectedMonth)} · ${dashboardMetrics.openBillsCount} of ${monthBills.length} bills still open`}
                 {activeTab === 'billing' &&
-                  'Generate the month, then open a unit to enter readings, process Stripe payments, or print receipts.'}
+                  'Generate the month, then open a unit to enter electric and water bills, process Stripe payments, or print receipts.'}
                 {activeTab === 'units' &&
                   `${dashboardMetrics.occupied} occupied · ${dashboardMetrics.totalUnits - dashboardMetrics.occupied} vacant · ${dashboardMetrics.totalUnits} total`}
                 {activeTab === 'tenants' &&
@@ -767,13 +897,10 @@ export default function App() {
               )}
 
               {(activeTab === 'units' || activeTab === 'tenants') && (
-                <>
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      floorUnitResolverRef.current = null;
-                      setAddingFloorBuilding(true);
-                    }}
+                    onClick={() => setAddingFloorBuilding(true)}
                     className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Building2 className="w-4 h-4 text-[#282366]" />
@@ -787,7 +914,7 @@ export default function App() {
                     <Plus className="w-4 h-4" />
                     Add tenant
                   </button>
-                </>
+                </div>
               )}
             </div>
           </div>
@@ -893,13 +1020,48 @@ export default function App() {
                               {formatPHP(bill.rent)}
                             </td>
                             <td className="py-3.5 px-4 text-right text-slate-700 tabular-nums">
-                              {bill.electricAmount > 0 ? formatPHP(bill.electricAmount) : '—'}
+                              {bill.electricAmount > 0 ? (
+                                <div>
+                                  <div>{formatPHP(bill.electricAmount)}</div>
+                                  {bill.electric.previous > 0 && (
+                                    <div className="text-[11px] text-slate-500 font-normal">
+                                      Prev. {formatPHP(bill.electric.previous)} + {formatPHP(bill.electric.current)}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                '—'
+                              )}
                             </td>
                             <td className="py-3.5 px-4 text-right text-slate-700 tabular-nums">
-                              {bill.waterAmount > 0 ? formatPHP(bill.waterAmount) : '—'}
+                              {bill.waterAmount > 0 ? (
+                                <div>
+                                  <div>{formatPHP(bill.waterAmount)}</div>
+                                  {bill.water.previous > 0 && (
+                                    <div className="text-[11px] text-slate-500 font-normal">
+                                      Prev. {formatPHP(bill.water.previous)} + {formatPHP(bill.water.current)}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                '—'
+                              )}
                             </td>
                             <td className="py-3.5 px-4 text-right text-slate-700 tabular-nums">
-                              {bill.parkingFee > 0 ? formatPHP(bill.parkingFee) : '—'}
+                              {bill.parkingFee > 0 ? (
+                                <div>
+                                  <div>{formatPHP(bill.parkingFee)}</div>
+                                  {bill.parkingVehicleType && bill.parkingVehicleType !== 'None' && (
+                                    <div className="text-[11px] text-slate-500 font-normal">
+                                      {bill.parkingVehicleType}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : bill.parkingVehicleType && bill.parkingVehicleType !== 'None' ? (
+                                <span className="text-xs text-slate-500">{bill.parkingVehicleType}</span>
+                              ) : (
+                                '—'
+                              )}
                             </td>
                             <td className="py-3.5 px-4 text-right font-bold text-slate-900 tabular-nums">
                               {formatPHP(bill.totalDue)}
@@ -940,7 +1102,7 @@ export default function App() {
             <div className="space-y-5">
               {/* Billing Generation Controls Card */}
               <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end max-w-xl">
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1.5">
                       Month
@@ -958,32 +1120,6 @@ export default function App() {
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                      Electric rate / kWh
-                    </label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={electricRate}
-                      onChange={(e) => setElectricRate(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                      Water rate / m³
-                    </label>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={waterRate}
-                      onChange={(e) => setWaterRate(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
-                    />
-                  </div>
-
                   <button
                     type="button"
                     disabled={generating}
@@ -995,7 +1131,7 @@ export default function App() {
                   </button>
                 </div>
                 <p className="text-xs text-slate-500">
-                  Rates apply to newly generated bills. Existing bills keep their own rate — open a unit to change it.
+                  Generates monthly bills with each unit&apos;s rent and parking. Open any unit to manually enter its previous electric/water balance and current bill.
                 </p>
               </div>
 
@@ -1092,13 +1228,48 @@ export default function App() {
                               {formatPHP(bill.rent)}
                             </td>
                             <td className="py-3.5 px-4 text-right text-slate-700 tabular-nums">
-                              {bill.electricAmount > 0 ? formatPHP(bill.electricAmount) : '—'}
+                              {bill.electricAmount > 0 ? (
+                                <div>
+                                  <div>{formatPHP(bill.electricAmount)}</div>
+                                  {bill.electric.previous > 0 && (
+                                    <div className="text-[11px] text-slate-500 font-normal">
+                                      Prev. {formatPHP(bill.electric.previous)} + {formatPHP(bill.electric.current)}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                '—'
+                              )}
                             </td>
                             <td className="py-3.5 px-4 text-right text-slate-700 tabular-nums">
-                              {bill.waterAmount > 0 ? formatPHP(bill.waterAmount) : '—'}
+                              {bill.waterAmount > 0 ? (
+                                <div>
+                                  <div>{formatPHP(bill.waterAmount)}</div>
+                                  {bill.water.previous > 0 && (
+                                    <div className="text-[11px] text-slate-500 font-normal">
+                                      Prev. {formatPHP(bill.water.previous)} + {formatPHP(bill.water.current)}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                '—'
+                              )}
                             </td>
                             <td className="py-3.5 px-4 text-right text-slate-700 tabular-nums">
-                              {bill.parkingFee > 0 ? formatPHP(bill.parkingFee) : '—'}
+                              {bill.parkingFee > 0 ? (
+                                <div>
+                                  <div>{formatPHP(bill.parkingFee)}</div>
+                                  {bill.parkingVehicleType && bill.parkingVehicleType !== 'None' && (
+                                    <div className="text-[11px] text-slate-500 font-normal">
+                                      {bill.parkingVehicleType}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : bill.parkingVehicleType && bill.parkingVehicleType !== 'None' ? (
+                                <span className="text-xs text-slate-500">{bill.parkingVehicleType}</span>
+                              ) : (
+                                '—'
+                              )}
                             </td>
                             <td className="py-3.5 px-4 text-right text-slate-700 tabular-nums">
                               {bill.previousBalance > 0
@@ -1142,19 +1313,14 @@ export default function App() {
           {/* VIEW 3: UNITS */}
           {activeTab === 'units' && (
             <div className="space-y-6">
-              {ledger.departments.map((deptConfig) => {
-                const dept = deptConfig.id;
+              {ledger.departments.map((d) => {
+                const dept = d.id;
                 const deptUnits = ledger.units.filter((u) => u.department === dept);
                 return (
                   <div key={dept} className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase inline-flex items-center gap-2">
+                      <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
                         {dept}
-                        {deptConfig.kind && (
-                          <span className="normal-case tracking-normal font-medium text-slate-400">
-                            · {deptConfig.kind}
-                          </span>
-                        )}
                       </h2>
                       <span className="text-xs text-slate-400">
                         {deptUnits.length} units
@@ -1182,6 +1348,15 @@ export default function App() {
                               <div className="text-xs text-slate-500 mt-1.5 tabular-nums">
                                 {unit.label} · {formatPHP(unit.monthlyRent)}
                               </div>
+                              {(unit.defaultParkingFee > 0 ||
+                                (unit.parkingVehicleType && unit.parkingVehicleType !== 'None')) && (
+                                <div className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">
+                                  Parking: {formatPHP(unit.defaultParkingFee)}
+                                  {unit.parkingVehicleType && unit.parkingVehicleType !== 'None'
+                                    ? ` · ${unit.parkingVehicleType}`
+                                    : ''}
+                                </div>
+                              )}
                             </div>
                             <button
                               type="button"
@@ -1276,6 +1451,7 @@ export default function App() {
               onExecutePayout={handleExecutePayout}
               onDeleteTransaction={handleDeleteTransaction}
               onPrintBillById={handlePrintBillById}
+              onExportCsv={handleExportCsv}
             />
           )}
 
@@ -1300,6 +1476,7 @@ export default function App() {
           stripeStatus={stripeStatus}
           onClose={() => setEditingBillId(null)}
           onSaveBill={handleSaveBill}
+          onRefreshPrevious={handleRefreshPreviousBill}
           onRecordPayment={handleRecordPayment}
           onCreateStripeCheckout={handleCreateStripeCheckout}
           onTriggerSandboxWebhook={handleTriggerSandboxWebhook}
@@ -1319,15 +1496,16 @@ export default function App() {
         <TenantDrawer
           tenant={editingTenant}
           units={ledger.units}
+          departments={ledger.departments}
           onClose={() => setEditingTenant(undefined)}
+          onAddFloorBuilding={() => setAddingFloorBuilding(true)}
           onSave={handleSaveTenant}
-          onAddFloorRequest={handleOpenFloorDrawerForTenant}
         />
       )}
 
       {addingFloorBuilding && (
         <FloorBuildingDrawer
-          onClose={handleFloorDrawerClose}
+          onClose={() => setAddingFloorBuilding(false)}
           onSave={handleAddFloorBuilding}
         />
       )}

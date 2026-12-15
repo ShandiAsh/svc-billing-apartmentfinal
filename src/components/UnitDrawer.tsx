@@ -1,20 +1,32 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
-import { Unit } from '../types';
+import { Unit, VEHICLE_TYPES } from '../types';
 
 interface UnitDrawerProps {
   unit: Unit;
   onClose: () => void;
   onSave: (
     unitId: string,
-    patch: Partial<Pick<Unit, 'monthlyRent' | 'defaultParkingFee' | 'notes'>>
+    patch: Partial<Pick<Unit, 'monthlyRent' | 'defaultParkingFee' | 'parkingVehicleType' | 'notes'>>
   ) => Promise<void>;
 }
 
+const PRESET_VEHICLE_OPTIONS = VEHICLE_TYPES.filter((v) => v !== 'Other');
+
 export const UnitDrawer: React.FC<UnitDrawerProps> = ({ unit, onClose, onSave }) => {
+  const initialVehicle = unit.parkingVehicleType?.trim() || '';
+  const isInitialPreset =
+    !initialVehicle || PRESET_VEHICLE_OPTIONS.includes(initialVehicle as (typeof PRESET_VEHICLE_OPTIONS)[number]);
+
   const [monthlyRent, setMonthlyRent] = useState(String(unit.monthlyRent));
   const [defaultParkingFee, setDefaultParkingFee] = useState(
     String(unit.defaultParkingFee)
+  );
+  const [vehicleSelect, setVehicleSelect] = useState(
+    !initialVehicle ? 'None' : isInitialPreset ? initialVehicle : 'Other'
+  );
+  const [customVehicleType, setCustomVehicleType] = useState(
+    !isInitialPreset ? initialVehicle : ''
   );
   const [notes, setNotes] = useState(unit.notes || '');
   const [saving, setSaving] = useState(false);
@@ -23,9 +35,16 @@ export const UnitDrawer: React.FC<UnitDrawerProps> = ({ unit, onClose, onSave })
     e.preventDefault();
     setSaving(true);
     try {
+      const resolvedVehicleType =
+        vehicleSelect === 'None'
+          ? ''
+          : vehicleSelect === 'Other'
+            ? customVehicleType.trim() || 'Other'
+            : vehicleSelect;
       await onSave(unit.id, {
         monthlyRent: Math.max(0, Number(monthlyRent) || 0),
         defaultParkingFee: Math.max(0, Number(defaultParkingFee) || 0),
+        parkingVehicleType: resolvedVehicleType,
         notes,
       });
       onClose();
@@ -46,7 +65,7 @@ export const UnitDrawer: React.FC<UnitDrawerProps> = ({ unit, onClose, onSave })
               {unit.code} · {unit.label}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {unit.department} · Monthly rent used when bills are generated.
+              {unit.department} · Monthly rent &amp; parking used when bills are generated.
             </p>
           </div>
           <button
@@ -75,16 +94,55 @@ export const UnitDrawer: React.FC<UnitDrawerProps> = ({ unit, onClose, onSave })
             </p>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Default parking fee (PHP)
-            </label>
-            <input
-              type="number"
-              value={defaultParkingFee}
-              onChange={(e) => setDefaultParkingFee(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums"
-            />
+          <div className="border border-slate-200 rounded-xl p-4 space-y-3">
+            <div className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+              Parking Area &amp; Vehicle
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Parking fee (PHP)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={defaultParkingFee}
+                  onChange={(e) => setDefaultParkingFee(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Vehicle type
+                </label>
+                <select
+                  value={vehicleSelect}
+                  onChange={(e) => setVehicleSelect(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                >
+                  {VEHICLE_TYPES.map((vt) => (
+                    <option key={vt} value={vt}>
+                      {vt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {vehicleSelect === 'Other' && (
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Specify vehicle type
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={customVehicleType}
+                  onChange={(e) => setCustomVehicleType(e.target.value)}
+                  placeholder="e.g. Electric Scooter, Compact Hatchback"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                />
+              </div>
+            )}
           </div>
 
           <div>

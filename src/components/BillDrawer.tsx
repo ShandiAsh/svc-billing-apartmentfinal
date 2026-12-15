@@ -7,6 +7,7 @@ import {
   formatPHP,
   PaymentMethod,
   StripeStatus,
+  VEHICLE_TYPES,
 } from '../types';
 
 interface BillDrawerProps {
@@ -14,6 +15,7 @@ interface BillDrawerProps {
   stripeStatus: StripeStatus;
   onClose: () => void;
   onSaveBill: (billId: string, patch: Partial<Bill>) => Promise<void>;
+  onRefreshPrevious: (billId: string) => Promise<Bill | null>;
   onRecordPayment: (input: {
     billId: string;
     amount: number;
@@ -26,25 +28,36 @@ interface BillDrawerProps {
   onPrintBill: (bill: BillComputed) => void;
 }
 
+const PRESET_VEHICLE_OPTIONS = VEHICLE_TYPES.filter((v) => v !== 'Other');
+
 export const BillDrawer: React.FC<BillDrawerProps> = ({
   bill,
   stripeStatus,
   onClose,
   onSaveBill,
+  onRefreshPrevious,
   onRecordPayment,
   onCreateStripeCheckout,
   onTriggerSandboxWebhook,
   onPrintBill,
 }) => {
+  const initialVehicle = bill.parkingVehicleType?.trim() || '';
+  const isInitialPreset =
+    !initialVehicle || PRESET_VEHICLE_OPTIONS.includes(initialVehicle as (typeof PRESET_VEHICLE_OPTIONS)[number]);
+
   const [rent, setRent] = useState(String(bill.rent));
   const [parkingFee, setParkingFee] = useState(String(bill.parkingFee));
+  const [vehicleSelect, setVehicleSelect] = useState(
+    !initialVehicle ? 'None' : isInitialPreset ? initialVehicle : 'Other'
+  );
+  const [customVehicleType, setCustomVehicleType] = useState(
+    !isInitialPreset ? initialVehicle : ''
+  );
   const [previousBalance, setPreviousBalance] = useState(String(bill.previousBalance));
   const [ePrev, setEPrev] = useState(String(bill.electric.previous));
   const [eCurr, setECurr] = useState(String(bill.electric.current));
-  const [eRate, setERate] = useState(String(bill.electric.rate));
   const [wPrev, setWPrev] = useState(String(bill.water.previous));
   const [wCurr, setWCurr] = useState(String(bill.water.current));
-  const [wRate, setWRate] = useState(String(bill.water.rate));
   const [otherFee, setOtherFee] = useState(String(bill.otherFee));
   const [otherLabel, setOtherLabel] = useState(bill.otherFeeLabel);
 
@@ -60,34 +73,46 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
+    const nextVehicle = bill.parkingVehicleType?.trim() || '';
+    const nextPreset =
+      !nextVehicle || PRESET_VEHICLE_OPTIONS.includes(nextVehicle as (typeof PRESET_VEHICLE_OPTIONS)[number]);
+
     setRent(String(bill.rent));
     setParkingFee(String(bill.parkingFee));
+    setVehicleSelect(!nextVehicle ? 'None' : nextPreset ? nextVehicle : 'Other');
+    setCustomVehicleType(!nextPreset ? nextVehicle : '');
     setPreviousBalance(String(bill.previousBalance));
     setEPrev(String(bill.electric.previous));
     setECurr(String(bill.electric.current));
-    setERate(String(bill.electric.rate));
     setWPrev(String(bill.water.previous));
     setWCurr(String(bill.water.current));
-    setWRate(String(bill.water.rate));
     setOtherFee(String(bill.otherFee));
     setOtherLabel(bill.otherFeeLabel);
     setCheckoutUrl(bill.stripeCheckoutUrl || '');
   }, [bill]);
 
+  const resolvedVehicleType =
+    vehicleSelect === 'None'
+      ? ''
+      : vehicleSelect === 'Other'
+        ? customVehicleType.trim() || 'Other'
+        : vehicleSelect;
+
   const draftBill: BillComputed = computeBill({
     ...bill,
     rent: Math.max(0, Number(rent) || 0),
     parkingFee: Math.max(0, Number(parkingFee) || 0),
+    parkingVehicleType: resolvedVehicleType,
     previousBalance: Math.max(0, Number(previousBalance) || 0),
     electric: {
       previous: Math.max(0, Number(ePrev) || 0),
       current: Math.max(0, Number(eCurr) || 0),
-      rate: Math.max(0, Number(eRate) || 0),
+      rate: 0,
     },
     water: {
       previous: Math.max(0, Number(wPrev) || 0),
       current: Math.max(0, Number(wCurr) || 0),
-      rate: Math.max(0, Number(wRate) || 0),
+      rate: 0,
     },
     otherFee: Math.max(0, Number(otherFee) || 0),
     otherFeeLabel: otherLabel,
@@ -100,6 +125,7 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
       await onSaveBill(bill.id, {
         rent: draftBill.rent,
         parkingFee: draftBill.parkingFee,
+        parkingVehicleType: draftBill.parkingVehicleType || '',
         previousBalance: draftBill.previousBalance,
         electric: draftBill.electric,
         water: draftBill.water,
@@ -116,13 +142,11 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
     setRefreshing(true);
     setFeedback(null);
     try {
-      const res = await fetch(`/api/bills/${bill.id}/refresh-previous`, { method: 'POST' });
-      if (!res.ok) {
-        alert('No earlier bill found for this unit. Enter the previous balance manually.');
+      const updated = await onRefreshPrevious(bill.id);
+      if (!updated) {
+        setFeedback('No earlier bill found for this unit. Enter the previous balance manually.');
         return;
       }
-      const data = await res.json();
-      const updated: Bill = data.bill ?? data;
       setPreviousBalance(String(updated.previousBalance));
       setEPrev(String(updated.electric.previous));
       setWPrev(String(updated.water.previous));
@@ -214,7 +238,7 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
           {/* Base Charges */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">
                 Rent
@@ -223,17 +247,6 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
                 type="number"
                 value={rent}
                 onChange={(e) => setRent(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Parking
-              </label>
-              <input
-                type="number"
-                value={parkingFee}
-                onChange={(e) => setParkingFee(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
               />
             </div>
@@ -261,44 +274,100 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
             </button>
           </div>
 
+          {/* Parking */}
+          <div className="border border-slate-200 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                Parking
+              </span>
+              {resolvedVehicleType && (
+                <span className="text-xs font-medium text-slate-600">
+                  {resolvedVehicleType}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Parking fee (PHP)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={parkingFee}
+                  onChange={(e) => setParkingFee(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">Vehicle type</label>
+                <select
+                  value={vehicleSelect}
+                  onChange={(e) => setVehicleSelect(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                >
+                  {VEHICLE_TYPES.map((vt) => (
+                    <option key={vt} value={vt}>
+                      {vt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {vehicleSelect === 'Other' && (
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Specify vehicle type
+                </label>
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={customVehicleType}
+                  onChange={(e) => setCustomVehicleType(e.target.value)}
+                  placeholder="e.g. Electric Scooter, Compact Hatchback"
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                />
+              </div>
+            )}
+          </div>
+
           {/* Electricity */}
           <div className="border border-slate-200 rounded-xl p-4 space-y-3">
-            <div className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-              Electricity
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                Electricity
+              </span>
+              <span className="text-[11px] text-slate-400">Manual bill</span>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-slate-500 mb-1">Previous</label>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Previous balance (PHP)
+                </label>
                 <input
                   type="number"
+                  min={0}
+                  step="0.01"
                   value={ePrev}
                   onChange={(e) => setEPrev(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums"
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-500 mb-1">Current</label>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Current bill (PHP)
+                </label>
                 <input
                   type="number"
+                  min={0}
+                  step="0.01"
                   value={eCurr}
                   onChange={(e) => setECurr(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Rate / kWh</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={eRate}
-                  onChange={(e) => setERate(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums"
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
                 />
               </div>
             </div>
             <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
               <span className="text-slate-500 tabular-nums">
-                {draftBill.electricUsed} kWh used
+                {formatPHP(draftBill.electric.previous)} + {formatPHP(draftBill.electric.current)}
               </span>
               <span className="font-semibold text-slate-900 tabular-nums">
                 {formatPHP(draftBill.electricAmount)}
@@ -308,42 +377,43 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
 
           {/* Water */}
           <div className="border border-slate-200 rounded-xl p-4 space-y-3">
-            <div className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-              Water
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                Water
+              </span>
+              <span className="text-[11px] text-slate-400">Manual bill</span>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-slate-500 mb-1">Previous</label>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Previous balance (PHP)
+                </label>
                 <input
                   type="number"
+                  min={0}
+                  step="0.01"
                   value={wPrev}
                   onChange={(e) => setWPrev(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums"
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-500 mb-1">Current</label>
+                <label className="block text-xs text-slate-500 mb-1">
+                  Current bill (PHP)
+                </label>
                 <input
                   type="number"
+                  min={0}
+                  step="0.01"
                   value={wCurr}
                   onChange={(e) => setWCurr(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Rate / m³</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={wRate}
-                  onChange={(e) => setWRate(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums"
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
                 />
               </div>
             </div>
             <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
               <span className="text-slate-500 tabular-nums">
-                {draftBill.waterUsed} m³ used
+                {formatPHP(draftBill.water.previous)} + {formatPHP(draftBill.water.current)}
               </span>
               <span className="font-semibold text-slate-900 tabular-nums">
                 {formatPHP(draftBill.waterAmount)}

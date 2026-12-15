@@ -92,43 +92,65 @@ export const BillingSlip: React.FC<BillingSlipProps> = ({
         </div>
 
         {/* Electric Bill */}
-        <div>
-          <div className="text-slate-800">
-            ELECTRIC BILL ({bill.electric.current}-{bill.electric.previous})
+        {bill.electric.previous > 0 ? (
+          <div>
+            <div className="text-slate-800 uppercase tracking-wide">ELECTRIC BILL</div>
+            <div className="flex items-baseline pl-3">
+              <span className="tabular-nums text-slate-800 shrink-0">
+                Prev. {fmtNum(bill.electric.previous)} + Curr. {fmtNum(bill.electric.current)}
+              </span>
+              <span className="receipt-leader" />
+              <span className="font-bold tabular-nums text-slate-900 shrink-0">
+                {fmtNum(bill.electricAmount)}
+              </span>
+            </div>
           </div>
-          <div className="flex items-baseline pl-3">
-            <span className="tabular-nums text-slate-800 shrink-0">
-              {bill.electricUsed} * {bill.electric.rate} ={' '}
-              {fmtInt(bill.electricAmount)}
+        ) : (
+          <div className="flex items-baseline">
+            <span className="uppercase tracking-wide text-slate-800 shrink-0">
+              ELECTRIC BILL
             </span>
             <span className="receipt-leader" />
             <span className="font-bold tabular-nums text-slate-900 shrink-0">
               {fmtNum(bill.electricAmount)}
             </span>
           </div>
-        </div>
+        )}
 
         {/* Water Bill */}
-        <div>
-          <div className="text-slate-800">
-            WATER BILL ({bill.water.current}-{bill.water.previous})
+        {bill.water.previous > 0 ? (
+          <div>
+            <div className="text-slate-800 uppercase tracking-wide">WATER BILL</div>
+            <div className="flex items-baseline pl-3">
+              <span className="tabular-nums text-slate-800 shrink-0">
+                Prev. {fmtNum(bill.water.previous)} + Curr. {fmtNum(bill.water.current)}
+              </span>
+              <span className="receipt-leader" />
+              <span className="font-bold tabular-nums text-slate-900 shrink-0">
+                {fmtNum(bill.waterAmount)}
+              </span>
+            </div>
           </div>
-          <div className="flex items-baseline pl-3">
-            <span className="tabular-nums text-slate-800 shrink-0">
-              {bill.waterUsed} * {bill.water.rate} = {fmtInt(bill.waterAmount)}
+        ) : (
+          <div className="flex items-baseline">
+            <span className="uppercase tracking-wide text-slate-800 shrink-0">
+              WATER BILL
             </span>
             <span className="receipt-leader" />
             <span className="font-bold tabular-nums text-slate-900 shrink-0">
               {fmtNum(bill.waterAmount)}
             </span>
           </div>
-        </div>
+        )}
 
         {/* Parking Fee (shown when > 0, matching 4F-2 in template) */}
         {bill.parkingFee > 0 && (
           <div className="flex items-baseline">
             <span className="uppercase tracking-wide text-slate-800 shrink-0">
               PARKING FEE
+              {bill.parkingVehicleType && bill.parkingVehicleType !== 'None'
+                ? ` (${bill.parkingVehicleType})`
+                : ''}
             </span>
             <span className="receipt-leader" />
             <span className="font-bold tabular-nums text-slate-900 shrink-0">

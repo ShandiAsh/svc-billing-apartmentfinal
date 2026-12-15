@@ -34,6 +34,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           // This app is a live financial ledger (Supabase-backed + Realtime
           // sync) — never let the SPA shell fallback or the service worker
           // serve a cached response for API calls.

@@ -36,6 +36,7 @@ interface DepartmentReportsViewProps {
   }) => Promise<void>;
   onDeleteTransaction: (txnId: string) => Promise<void>;
   onPrintBillById: (billId: string) => void;
+  onExportCsv: (departmentFilter: 'All' | DepartmentName) => Promise<void>;
 }
 
 export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
@@ -49,6 +50,7 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
   onExecutePayout,
   onDeleteTransaction,
   onPrintBillById,
+  onExportCsv,
 }) => {
   const [deptFilter, setDeptFilter] = useState<'All' | DepartmentName>('All');
   const [typeFilter, setTypeFilter] = useState<'all' | 'payment' | 'payout'>('all');
@@ -170,7 +172,7 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
             {formatPHP(totals.net)}
           </div>
           <div className="text-xs text-slate-500 mt-1">
-            Settled across 5 departments
+            Settled across {departments.length} departments
           </div>
         </div>
 
@@ -216,13 +218,14 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
               Balances update instantly on Stripe webhooks and cash/bank receipts. Configure payout automation per department.
             </p>
           </div>
-          <a
-            href={`/api/transactions/export?department=${encodeURIComponent(deptFilter)}`}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          <button
+            type="button"
+            onClick={() => onExportCsv(deptFilter)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             Export CSV
-          </a>
+          </button>
         </div>
 
         <div className="overflow-x-auto">
@@ -310,7 +313,7 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
               {(['All', ...departments.map((d) => d.id)] as const).map((dept) => (
                 <button
                   key={dept}

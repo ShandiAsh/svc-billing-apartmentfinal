@@ -41,7 +41,6 @@ const RED = '991B1B';
 
 const fmtNum = (v: number) =>
   v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtInt = (v: number) => Math.round(v).toLocaleString('en-US');
 
 const run = (
   text: string,
@@ -113,19 +112,33 @@ function slipParagraphs(
 
   out.push(leaderLine('HOUSE RENTAL', fmtNum(bill.rent)));
 
-  out.push(textLine(`ELECTRIC BILL (${bill.electric.current}-${bill.electric.previous})`));
-  out.push(leaderLine(
-    `${bill.electricUsed} * ${bill.electric.rate} = ${fmtInt(bill.electricAmount)}`,
-    fmtNum(bill.electricAmount), 240,
-  ));
+  if (bill.electric.previous > 0) {
+    out.push(textLine('ELECTRIC BILL'));
+    out.push(leaderLine(
+      `Prev. ${fmtNum(bill.electric.previous)} + Curr. ${fmtNum(bill.electric.current)}`,
+      fmtNum(bill.electricAmount), 240,
+    ));
+  } else {
+    out.push(leaderLine('ELECTRIC BILL', fmtNum(bill.electricAmount)));
+  }
 
-  out.push(textLine(`WATER BILL (${bill.water.current}-${bill.water.previous})`));
-  out.push(leaderLine(
-    `${bill.waterUsed} * ${bill.water.rate} = ${fmtInt(bill.waterAmount)}`,
-    fmtNum(bill.waterAmount), 240,
-  ));
+  if (bill.water.previous > 0) {
+    out.push(textLine('WATER BILL'));
+    out.push(leaderLine(
+      `Prev. ${fmtNum(bill.water.previous)} + Curr. ${fmtNum(bill.water.current)}`,
+      fmtNum(bill.waterAmount), 240,
+    ));
+  } else {
+    out.push(leaderLine('WATER BILL', fmtNum(bill.waterAmount)));
+  }
 
-  if (bill.parkingFee > 0) out.push(leaderLine('PARKING FEE', fmtNum(bill.parkingFee)));
+  if (bill.parkingFee > 0) {
+    const parkingLabel =
+      bill.parkingVehicleType && bill.parkingVehicleType !== 'None'
+        ? `PARKING FEE (${bill.parkingVehicleType})`
+        : 'PARKING FEE';
+    out.push(leaderLine(parkingLabel, fmtNum(bill.parkingFee)));
+  }
   if (bill.otherFee > 0) out.push(leaderLine(bill.otherFeeLabel || 'OTHER FEE', fmtNum(bill.otherFee)));
 
   if (!hasPrev) {

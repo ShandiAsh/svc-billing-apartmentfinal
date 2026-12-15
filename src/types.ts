@@ -1,10 +1,4 @@
-export type DepartmentName =
-  | 'Basement'
-  | 'Ground Floor'
-  | '2nd Floor'
-  | '3rd Floor'
-  | '4th Floor'
-  | (string & {});
+export type DepartmentName = string;
 
 export const DEPARTMENTS: DepartmentName[] = [
   'Basement',
@@ -14,12 +8,22 @@ export const DEPARTMENTS: DepartmentName[] = [
   '4th Floor',
 ];
 
+export const VEHICLE_TYPES = [
+  'None',
+  'Motorcycle',
+  'Tricycle / E-Bike',
+  'Sedan / Car',
+  'SUV / Crossover',
+  'Van / Pickup',
+  'Truck / Delivery',
+  'Other',
+] as const;
+
 export type PayoutMode = 'instant' | 'daily_batch' | 'manual';
 
 export interface DepartmentConfig {
   id: DepartmentName;
   code: string;
-  kind?: 'Floor' | 'Building';
   payoutMode: PayoutMode;
   stripeDestinationId: string;
   bankAccountLabel: string;
@@ -35,6 +39,7 @@ export interface Unit {
   department: DepartmentName;
   monthlyRent: number;
   defaultParkingFee: number;
+  parkingVehicleType?: string;
   notes: string;
   tenantId: string | null;
 }
@@ -70,6 +75,7 @@ export interface Bill {
   tenantName: string;
   rent: number;
   parkingFee: number;
+  parkingVehicleType?: string;
   previousBalance: number;
   previousBalanceLabel: string;
   electric: MeterReading;
@@ -150,10 +156,16 @@ export interface BillComputed extends Bill {
 }
 
 export function computeBill(bill: Bill): BillComputed {
-  const electricUsed = Math.max(0, bill.electric.current - bill.electric.previous);
-  const electricAmount = Math.round(electricUsed * bill.electric.rate * 100) / 100;
-  const waterUsed = Math.max(0, bill.water.current - bill.water.previous);
-  const waterAmount = Math.round(waterUsed * bill.water.rate * 100) / 100;
+  const electricPrev = Math.max(0, Number(bill.electric.previous) || 0);
+  const electricCurr = Math.max(0, Number(bill.electric.current) || 0);
+  const electricUsed = electricCurr;
+  const electricAmount = Math.round((electricPrev + electricCurr) * 100) / 100;
+
+  const waterPrev = Math.max(0, Number(bill.water.previous) || 0);
+  const waterCurr = Math.max(0, Number(bill.water.current) || 0);
+  const waterUsed = waterCurr;
+  const waterAmount = Math.round((waterPrev + waterCurr) * 100) / 100;
+
   const currentSubtotal =
     Math.round(
       (bill.rent + electricAmount + waterAmount + bill.parkingFee + bill.otherFee) * 100
