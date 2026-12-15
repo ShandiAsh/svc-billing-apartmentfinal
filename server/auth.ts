@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { store } from './store.ts';
 
 export interface SessionPayload {
   sub: string;
@@ -7,10 +8,9 @@ export interface SessionPayload {
   exp: number;
 }
 
-const SESSION_SECRET =
-  process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
 
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const revokedJtis = new Set<string>();
 
 export function getEnvAdminCredentials(): { username: string; password: string } | null {
@@ -22,6 +22,25 @@ export function getEnvAdminCredentials(): { username: string; password: string }
 
 export function getDefaultAdminUsername(): string {
   return process.env.ADMIN_USERNAME?.trim() || 'admin';
+}
+
+function getSessionSigningSecret(): string {
+  const explicitSecret = process.env.SESSION_SECRET?.trim();
+  if (explicitSecret) {
+    return explicitSecret;
+  }
+  const envCreds = getEnvAdminCredentials();
+  const claimed = store.getAdminCredential();
+  const material = envCreds
+    ? `${envCreds.username}:${envCreds.password}`
+    : claimed?.passwordHash;
+  if (material) {
+    return crypto
+      .createHmac('sha256', material)
+      .update('svc-billing-admin-session-v1')
+      .digest('hex');
+  }
+  return EPHEMERAL_FALLBACK_SECRET;
 }
 
 export function hashPassword(password: string): string {
@@ -56,7 +75,7 @@ export function issueAdminToken(username: string): string {
   };
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSigningSecret())
     .update(body)
     .digest('base64url');
   return `${body}.${sig}`;
@@ -68,7 +87,7 @@ export function verifyAdminToken(token: string): SessionPayload | null {
   const [body, sig] = parts;
   if (!body || !sig) return null;
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSigningSecret())
     .update(body)
     .digest('base64url');
   if (!timingSafeStringEqual(sig, expectedSig)) return null;

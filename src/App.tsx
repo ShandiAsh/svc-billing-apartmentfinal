@@ -119,6 +119,9 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         setNeedsSetup(Boolean(data.needsSetup));
+        if (data.needsSetup) {
+          setAuthNotice(null);
+        }
         if (typeof data.adminUsername === 'string' && data.adminUsername) {
           setAdminUsername(data.adminUsername);
         }
