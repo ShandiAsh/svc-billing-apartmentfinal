@@ -154,6 +154,40 @@ export async function buildApp(): Promise<express.Express> {
   const LOGIN_WINDOW_MS = 15 * 60 * 1000;
   const MAX_LOGIN_ATTEMPTS = 15;
 
+  const SESSION_COOKIE_NAME = 'svc_admin_session';
+  const SESSION_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
+  function setSessionCookie(res: Response, token: string): void {
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_COOKIE_MAX_AGE_SECONDS}; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+  }
+
+  function clearSessionCookie(res: Response): void {
+    res.setHeader(
+      'Set-Cookie',
+      `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+  }
+
+  function parseCookieHeader(cookieHeader: string | undefined, name: string): string | null {
+    if (!cookieHeader || typeof cookieHeader !== 'string') return null;
+    for (const part of cookieHeader.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      if (part.slice(0, idx).trim() !== name) continue;
+      const raw = part.slice(idx + 1).trim();
+      if (!raw) return null;
+      try {
+        return decodeURIComponent(raw) || null;
+      } catch {
+        return raw || null;
+      }
+    }
+    return null;
+  }
+
   function extractBearerToken(req: Request): string | null {
     const auth = req.headers.authorization;
     if (!auth || typeof auth !== 'string') return null;
@@ -162,15 +196,57 @@ export async function buildApp(): Promise<express.Express> {
     return token || null;
   }
 
+  function extractSessionAuth(
+    req: Request
+  ): { token: string; source: 'bearer' | 'cookie' } | null {
+    const bearer = extractBearerToken(req);
+    if (bearer) return { token: bearer, source: 'bearer' };
+    const cookieToken = parseCookieHeader(req.headers.cookie, SESSION_COOKIE_NAME);
+    if (cookieToken) return { token: cookieToken, source: 'cookie' };
+    return null;
+  }
+
+  function isSafeCookieMutationRequest(req: Request): boolean {
+    const method = req.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+      return true;
+    }
+    const xrw = req.headers['x-requested-with'];
+    if (typeof xrw === 'string' && xrw.trim().length > 0) {
+      return true;
+    }
+    const origin = req.headers.origin;
+    const hostHeader = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host;
+    if (typeof origin === 'string' && typeof hostHeader === 'string' && hostHeader.trim()) {
+      try {
+        const originHost = new URL(origin).host;
+        const expectedHost = hostHeader.split(',')[0].trim();
+        if (originHost === expectedHost) {
+          return true;
+        }
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
   function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-    const token = extractBearerToken(req);
-    if (!token) {
+    const auth = extractSessionAuth(req);
+    if (!auth) {
       res.status(401).json({ error: 'Authentication required' });
       return;
     }
-    const session = verifyAdminToken(token);
+    const session = verifyAdminToken(auth.token);
     if (!session) {
+      if (auth.source === 'cookie') {
+        clearSessionCookie(res);
+      }
       res.status(401).json({ error: 'Invalid or expired admin session' });
+      return;
+    }
+    if (auth.source === 'cookie' && !isSafeCookieMutationRequest(req)) {
+      res.status(403).json({ error: 'Forbidden cross-origin request' });
       return;
     }
     next();
@@ -178,8 +254,16 @@ export async function buildApp(): Promise<express.Express> {
 
   // Admin auth status (public — returns only non-sensitive status & provided username)
   app.get('/api/auth/status', (req: Request, res: Response) => {
-    const token = extractBearerToken(req);
-    const session = token ? verifyAdminToken(token) : null;
+    const auth = extractSessionAuth(req);
+    const session = auth ? verifyAdminToken(auth.token) : null;
+    if (auth?.source === 'cookie') {
+      if (session) {
+        // Refresh sliding 30-day cookie window on valid visit/refresh
+        setSessionCookie(res, auth.token);
+      } else {
+        clearSessionCookie(res);
+      }
+    }
     const envCreds = getEnvAdminCredentials();
     const claimed = store.getAdminCredential();
     const needsSetup = !envCreds && !claimed;
@@ -222,6 +306,7 @@ export async function buildApp(): Promise<express.Express> {
     const passwordHash = hashPassword(password);
     const record = store.claimAdminCredential(resolvedUsername, passwordHash);
     const token = issueAdminToken(record.username);
+    setSessionCookie(res, token);
     return res.status(201).json({
       token,
       username: record.username,
@@ -286,22 +371,28 @@ export async function buildApp(): Promise<express.Express> {
 
     loginAttempts.delete(ip);
     const token = issueAdminToken(resolvedUsername);
+    setSessionCookie(res, token);
     return res.json({
       token,
       username: resolvedUsername,
     });
   });
 
-  // Admin sign out (revokes current Bearer token)
+  // Admin sign out (revokes current token and clears HttpOnly cookie)
   app.post('/api/auth/logout', (req: Request, res: Response) => {
-    const token = extractBearerToken(req);
-    if (token) {
-      revokeAdminToken(token);
+    const auth = extractSessionAuth(req);
+    if (auth?.source === 'cookie' && !isSafeCookieMutationRequest(req)) {
+      return res.status(403).json({ error: 'Forbidden cross-origin request' });
     }
-    res.json({ ok: true });
+    const bearer = extractBearerToken(req);
+    const cookieToken = parseCookieHeader(req.headers.cookie, SESSION_COOKIE_NAME);
+    if (bearer) revokeAdminToken(bearer);
+    if (cookieToken) revokeAdminToken(cookieToken);
+    clearSessionCookie(res);
+    return res.json({ ok: true });
   });
 
-  // All remaining /api/* routes require a verified admin Bearer token
+  // All remaining /api/* routes require a verified admin session
   app.use('/api', requireAdmin);
 
   // Health & full initial state

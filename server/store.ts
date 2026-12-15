@@ -462,6 +462,30 @@ class LedgerStore {
     this.loadAdminAuth();
     const supabase = getSupabaseAdmin();
     if (supabase) {
+      if (!this.adminAuth) {
+        try {
+          const { data: authRow, error: authErr } = await supabase
+            .from('admin_auth')
+            .select('username, password_hash, claimed_at')
+            .eq('id', 1)
+            .maybeSingle();
+          if (
+            !authErr &&
+            authRow &&
+            typeof authRow.username === 'string' &&
+            typeof authRow.password_hash === 'string' &&
+            authRow.password_hash.includes(':')
+          ) {
+            this.adminAuth = {
+              username: authRow.username.trim(),
+              passwordHash: authRow.password_hash,
+              claimedAt: authRow.claimed_at || new Date().toISOString(),
+            };
+          }
+        } catch {
+          // Optional Supabase admin_auth table not provisioned — local file/env fallback applies
+        }
+      }
       try {
         const { data, error } = await supabase
           .from('ledger_state')
@@ -566,6 +590,19 @@ class LedgerStore {
       });
     } catch {
       // Ephemeral/read-only filesystem — remains in memory for the running process
+    }
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      void Promise.resolve(
+        supabase.from('admin_auth').upsert({
+          id: 1,
+          username: record.username,
+          password_hash: record.passwordHash,
+          claimed_at: record.claimedAt,
+        })
+      ).catch(() => {
+        // Optional Supabase admin_auth table not provisioned
+      });
     }
     return record;
   }

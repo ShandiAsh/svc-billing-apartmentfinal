@@ -63,7 +63,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
       const endpoint = needsSetup ? '/api/auth/setup' : '/api/auth/login';
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'SVC-Billing-Admin',
+        },
         body: JSON.stringify({
           username: trimmedUser,
           password,

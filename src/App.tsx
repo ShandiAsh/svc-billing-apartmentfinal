@@ -60,8 +60,9 @@ const AVAILABLE_MONTHS = [
 ];
 
 export default function App() {
-  // Admin session (Bearer token held strictly in React memory)
+  // Admin session (verified via HttpOnly cookie + optional in-memory Bearer token)
   const [authToken, setAuthToken] = useState<string | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [adminUsername, setAdminUsername] = useState('admin');
@@ -115,19 +116,34 @@ export default function App() {
 
   const refreshAuthStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/auth/status');
+      const res = await fetch('/api/auth/status', {
+        credentials: 'same-origin',
+      });
       if (res.ok) {
         const data = await res.json();
         setNeedsSetup(Boolean(data.needsSetup));
-        if (data.needsSetup) {
-          setAuthNotice(null);
-        }
         if (typeof data.adminUsername === 'string' && data.adminUsername) {
           setAdminUsername(data.adminUsername);
         }
+        if (data.authenticated) {
+          setIsAuthenticated(true);
+          setSignedInUsername(
+            typeof data.username === 'string' && data.username
+              ? data.username
+              : data.adminUsername || 'admin'
+          );
+          setAuthNotice(null);
+        } else {
+          setIsAuthenticated(false);
+          setAuthToken(null);
+          setSignedInUsername(null);
+          if (data.needsSetup) {
+            setAuthNotice(null);
+          }
+        }
       }
     } catch {
-      // Fall back to default login state
+      // Fall back to existing auth state
     } finally {
       setAuthChecked(true);
     }
@@ -140,11 +156,17 @@ export default function App() {
   const apiFetch = useCallback(
     async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
       const headers = new Headers(init.headers);
+      headers.set('X-Requested-With', 'SVC-Billing-Admin');
       if (authToken) {
         headers.set('Authorization', `Bearer ${authToken}`);
       }
-      const res = await fetch(input, { ...init, headers });
+      const res = await fetch(input, {
+        ...init,
+        credentials: 'same-origin',
+        headers,
+      });
       if (res.status === 401) {
+        setIsAuthenticated(false);
         setAuthToken(null);
         setSignedInUsername(null);
         setLedger(null);
@@ -157,7 +179,7 @@ export default function App() {
   );
 
   const fetchInitialState = useCallback(async () => {
-    if (!authToken) return;
+    if (!isAuthenticated) return;
     setLoading(true);
     try {
       const res = await apiFetch('/api/state');
@@ -172,11 +194,11 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [apiFetch, authToken]);
+  }, [apiFetch, isAuthenticated]);
 
   // Authenticated load + Stripe Checkout return verification
   useEffect(() => {
-    if (!authToken) return;
+    if (!isAuthenticated) return;
     fetchInitialState();
 
     if (pendingStripeSessionId) {
@@ -198,7 +220,7 @@ export default function App() {
         })
         .catch(() => {});
     }
-  }, [authToken, apiFetch, fetchInitialState, pendingStripeSessionId, showToast]);
+  }, [isAuthenticated, apiFetch, fetchInitialState, pendingStripeSessionId, showToast]);
 
   // Realtime ledger sync across departments via Supabase Realtime.
   // The server writes the whole ledger as one row after every mutation;
@@ -210,7 +232,7 @@ export default function App() {
 
   useEffect(() => {
     const client = supabase;
-    if (!client || !authToken) {
+    if (!client || !isAuthenticated) {
       setWsConnected(false);
       return;
     }
@@ -248,7 +270,7 @@ export default function App() {
     return () => {
       client.removeChannel(channel);
     };
-  }, [authToken, showToast]);
+  }, [isAuthenticated, showToast]);
 
   const computedBills = useMemo(() => {
     if (!ledger) return [];
@@ -511,16 +533,22 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    if (authToken) {
-      try {
-        await fetch('/api/auth/logout', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${authToken}` },
-        });
-      } catch {
-        // Clear local session regardless of network outcome
+    try {
+      const headers: Record<string, string> = {
+        'X-Requested-With': 'SVC-Billing-Admin',
+      };
+      if (authToken) {
+        headers.Authorization = `Bearer ${authToken}`;
       }
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+      });
+    } catch {
+      // Clear local session regardless of network outcome
     }
+    setIsAuthenticated(false);
     setAuthToken(null);
     setSignedInUsername(null);
     setLedger(null);
@@ -571,7 +599,7 @@ export default function App() {
     );
   }
 
-  if (!authToken) {
+  if (!isAuthenticated) {
     return (
       <AdminLoginView
         needsSetup={needsSetup}
@@ -580,6 +608,7 @@ export default function App() {
         onAuthenticated={(token, username) => {
           setLoading(true);
           setError(null);
+          setIsAuthenticated(true);
           setAuthToken(token);
           setSignedInUsername(username);
           setNeedsSetup(false);
