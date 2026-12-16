@@ -34,9 +34,11 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
     }
   }, [initialNotice]);
 
+  const constantUsername = adminUsername || 'admin';
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmedUser = username.trim();
+    const trimmedUser = (needsSetup ? constantUsername : username).trim();
     if (!trimmedUser) {
       setError('Administrator username is required.');
       return;
@@ -104,12 +106,12 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               SVC Property &amp; Department Billing
             </div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
-              {needsSetup ? 'Set up admin access' : 'Admin sign in'}
+              {needsSetup ? 'Initialize admin password' : 'Admin sign in'}
             </h1>
             <p className="text-xs text-slate-500 mt-1">
               {needsSetup
-                ? 'First-run setup for the provided administrator account.'
-                : 'Sign in with your administrator credentials to manage billing and payouts.'}
+                ? 'Constant admin account — no registration needed. Set a password or add ADMIN_PASSWORD in Secrets.'
+                : 'Authorized administrator access only.'}
             </p>
           </div>
         </div>
@@ -119,7 +121,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
           onSubmit={handleSubmit}
           className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 space-y-4"
         >
-          {/* Provided Account Banner */}
+          {/* Constant Admin Account Banner */}
           <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-lg bg-[#282366] text-white flex items-center justify-center shrink-0">
@@ -127,10 +129,10 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                  Provided Admin Account
+                  Admin Account
                 </div>
                 <div className="text-xs font-mono font-semibold text-slate-900 truncate">
-                  {adminUsername || 'admin'}
+                  {constantUsername}
                 </div>
               </div>
             </div>
@@ -145,34 +147,36 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
             </div>
           )}
 
-          <div>
-            <label
-              htmlFor="admin-username"
-              className="block text-xs font-medium text-slate-700 mb-1.5"
-            >
-              Username
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                id="admin-username"
-                type="text"
-                autoComplete="username"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
-              />
+          {!needsSetup && (
+            <div>
+              <label
+                htmlFor="admin-username"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Username
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="admin-username"
+                  type="text"
+                  autoComplete="username"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder={constantUsername}
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div>
             <label
               htmlFor="admin-password"
               className="block text-xs font-medium text-slate-700 mb-1.5"
             >
-              {needsSetup ? 'Create admin password' : 'Password'}
+              {needsSetup ? 'Admin password' : 'Password'}
             </label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -241,7 +245,7 @@ export const AdminLoginView: React.FC<AdminLoginViewProps> = ({
 
           <p className="text-[11px] text-slate-400 text-center pt-1">
             {needsSetup
-              ? 'Registration is disabled. Or set ADMIN_USERNAME & ADMIN_PASSWORD in environment secrets.'
+              ? 'To keep one permanent password across every push and deployment, set ADMIN_USERNAME & ADMIN_PASSWORD in Settings → Secrets.'
               : 'Public registration is disabled. Authorized administrator access only.'}
           </p>
         </form>

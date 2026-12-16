@@ -622,7 +622,7 @@ class LedgerStore {
     return this.adminAuth;
   }
 
-  claimAdminCredential(username: string, passwordHash: string): AdminCredentialRecord {
+  async claimAdminCredential(username: string, passwordHash: string): Promise<AdminCredentialRecord> {
     if (this.adminAuth) {
       throw new Error('Admin account has already been configured.');
     }
@@ -643,16 +643,16 @@ class LedgerStore {
     }
     const supabase = getSupabaseAdmin();
     if (supabase) {
-      void Promise.resolve(
-        supabase.from('admin_auth').upsert({
+      try {
+        await supabase.from('admin_auth').upsert({
           id: 1,
           username: record.username,
           password_hash: record.passwordHash,
           claimed_at: record.claimedAt,
-        })
-      ).catch(() => {
+        });
+      } catch {
         // Optional Supabase admin_auth table not provisioned
-      });
+      }
     }
     return record;
   }

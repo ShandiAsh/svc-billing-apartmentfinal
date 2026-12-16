@@ -288,15 +288,9 @@ export async function buildApp(): Promise<express.Express> {
         error: 'Admin credentials are already configured. Please sign in.',
       });
     }
-    const { username, password } = req.body || {};
-    const resolvedUsername =
-      typeof username === 'string' && username.trim()
-        ? username.trim()
-        : getDefaultAdminUsername();
+    const { password } = req.body || {};
+    const resolvedUsername = getDefaultAdminUsername();
 
-    if (resolvedUsername.length > 64) {
-      return res.status(400).json({ error: 'Username must be 64 characters or fewer.' });
-    }
     if (typeof password !== 'string' || password.length < 6 || password.length > 128) {
       return res.status(400).json({
         error: 'Password must be between 6 and 128 characters.',
@@ -304,7 +298,7 @@ export async function buildApp(): Promise<express.Express> {
     }
 
     const passwordHash = hashPassword(password);
-    const record = store.claimAdminCredential(resolvedUsername, passwordHash);
+    const record = await store.claimAdminCredential(resolvedUsername, passwordHash);
     const token = issueAdminToken(record.username);
     setSessionCookie(res, token);
     return res.status(201).json({
