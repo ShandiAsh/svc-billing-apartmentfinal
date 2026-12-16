@@ -125,11 +125,50 @@ export interface Transaction {
   reference: string;
 }
 
+export interface ExtraBill {
+  id: string;
+  month: string; // YYYY-MM
+  monthLabel: string;
+  billingDate: string; // MM-DD-YYYY
+  code: string; // e.g., EXT-1
+  customerName: string; // e.g., Jeepney Parking - Route 1, External Stall
+  category: string; // e.g., Jeepney Parking, Non-Tenant Car, External Business
+  vehicleOrRef: string; // Plate No., contact, or reference
+  parkingFee: number;
+  electric: MeterReading;
+  water: MeterReading;
+  unpaidElectric: number;
+  unpaidWater: number;
+  previousBalance: number;
+  previousBalanceLabel: string;
+  otherFee: number;
+  otherFeeLabel: string;
+  paidAmount: number;
+  notes: string;
+  updatedAt: string;
+}
+
+export interface ExtraBillComputed extends ExtraBill {
+  electricUsed: number;
+  electricCurrentAmount: number;
+  unpaidElectricAmount: number;
+  electricAmount: number;
+  waterUsed: number;
+  waterCurrentAmount: number;
+  unpaidWaterAmount: number;
+  waterAmount: number;
+  currentSubtotal: number;
+  totalDue: number;
+  remainingBalance: number;
+  status: 'Paid' | 'Partial' | 'Pending';
+}
+
 export interface LedgerState {
   departments: DepartmentConfig[];
   units: Unit[];
   tenants: Tenant[];
   bills: Bill[];
+  extraBills?: ExtraBill[];
   transactions: Transaction[];
   processedStripeEventIds: string[];
   settings: {
@@ -221,6 +260,118 @@ export function computeBill(bill: Bill): BillComputed {
     totalDue,
     remainingBalance,
     status,
+  };
+}
+
+export function computeExtraBill(extra: ExtraBill): ExtraBillComputed {
+  const electricCurr = Math.max(0, Number(extra.electric.current) || 0);
+  const electricRate = Math.max(0, Number(extra.electric.rate) || 0);
+  const electricUsed = electricRate > 0 ? electricCurr : 0;
+  const electricCurrentAmount =
+    electricRate > 0
+      ? Math.round(electricCurr * electricRate * 100) / 100
+      : Math.round(electricCurr * 100) / 100;
+  const unpaidElectricAmount = Math.max(
+    0,
+    Math.round((Number(extra.unpaidElectric) || 0) * 100) / 100
+  );
+  const electricAmount =
+    Math.round((electricCurrentAmount + unpaidElectricAmount) * 100) / 100;
+
+  const waterCurr = Math.max(0, Number(extra.water.current) || 0);
+  const waterRate = Math.max(0, Number(extra.water.rate) || 0);
+  const waterUsed = waterRate > 0 ? waterCurr : 0;
+  const waterCurrentAmount =
+    waterRate > 0
+      ? Math.round(waterCurr * waterRate * 100) / 100
+      : Math.round(waterCurr * 100) / 100;
+  const unpaidWaterAmount = Math.max(
+    0,
+    Math.round((Number(extra.unpaidWater) || 0) * 100) / 100
+  );
+  const waterAmount =
+    Math.round((waterCurrentAmount + unpaidWaterAmount) * 100) / 100;
+
+  const parkingFee = Math.max(0, Number(extra.parkingFee) || 0);
+  const otherFee = Math.max(0, Number(extra.otherFee) || 0);
+  const previousBalance = Math.max(0, Number(extra.previousBalance) || 0);
+  const paidAmount = Math.max(0, Number(extra.paidAmount) || 0);
+
+  const currentSubtotal =
+    Math.round((parkingFee + electricAmount + waterAmount + otherFee) * 100) / 100;
+  const totalDue = Math.round((currentSubtotal + previousBalance) * 100) / 100;
+  const remainingBalance = Math.max(0, Math.round((totalDue - paidAmount) * 100) / 100);
+
+  let status: 'Paid' | 'Partial' | 'Pending' = 'Pending';
+  if (paidAmount >= totalDue && totalDue > 0) {
+    status = 'Paid';
+  } else if (paidAmount > 0 && remainingBalance > 0) {
+    status = 'Partial';
+  } else if (totalDue === 0) {
+    status = 'Paid';
+  }
+
+  return {
+    ...extra,
+    parkingFee,
+    otherFee,
+    previousBalance,
+    paidAmount,
+    electricUsed,
+    electricCurrentAmount,
+    unpaidElectricAmount,
+    electricAmount,
+    waterUsed,
+    waterCurrentAmount,
+    unpaidWaterAmount,
+    waterAmount,
+    currentSubtotal,
+    totalDue,
+    remainingBalance,
+    status,
+  };
+}
+
+export function extraBillToPrintBill(extra: ExtraBillComputed): BillComputed {
+  return {
+    id: extra.id,
+    month: extra.month,
+    monthLabel: extra.monthLabel,
+    billingDate: extra.billingDate,
+    unitId: extra.id,
+    unitCode: extra.code,
+    displayCode: extra.code,
+    unitLabel: extra.category,
+    department: 'Extra',
+    tenantId: null,
+    tenantName: extra.vehicleOrRef
+      ? `${extra.customerName} (${extra.vehicleOrRef})`
+      : extra.customerName,
+    rent: 0,
+    parkingFee: extra.parkingFee,
+    parkingVehicleType: extra.category,
+    previousBalance: extra.previousBalance,
+    previousBalanceLabel: extra.previousBalanceLabel,
+    electric: extra.electric,
+    water: extra.water,
+    unpaidElectric: extra.unpaidElectricAmount,
+    unpaidWater: extra.unpaidWaterAmount,
+    otherFee: extra.otherFee,
+    otherFeeLabel: extra.otherFeeLabel,
+    paidAmount: extra.paidAmount,
+    updatedAt: extra.updatedAt,
+    electricUsed: extra.electricUsed,
+    electricCurrentAmount: extra.electricCurrentAmount,
+    unpaidElectricAmount: extra.unpaidElectricAmount,
+    electricAmount: extra.electricAmount,
+    waterUsed: extra.waterUsed,
+    waterCurrentAmount: extra.waterCurrentAmount,
+    unpaidWaterAmount: extra.unpaidWaterAmount,
+    waterAmount: extra.waterAmount,
+    currentSubtotal: extra.currentSubtotal,
+    totalDue: extra.totalDue,
+    remainingBalance: extra.remainingBalance,
+    status: extra.status,
   };
 }
 

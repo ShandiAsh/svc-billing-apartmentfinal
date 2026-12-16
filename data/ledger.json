@@ -576,13 +576,13 @@
       "previousBalanceLabel": "Month of October",
       "electric": {
         "previous": 0,
-        "current": 2147,
-        "rate": 0
+        "current": 113,
+        "rate": 19
       },
       "water": {
         "previous": 0,
-        "current": 595,
-        "rate": 0
+        "current": 17,
+        "rate": 35
       },
       "otherFee": 0,
       "otherFeeLabel": "",
@@ -608,13 +608,13 @@
       "previousBalanceLabel": "Month of October",
       "electric": {
         "previous": 0,
-        "current": 6099,
-        "rate": 0
+        "current": 321,
+        "rate": 19
       },
       "water": {
         "previous": 0,
-        "current": 700,
-        "rate": 0
+        "current": 20,
+        "rate": 35
       },
       "otherFee": 0,
       "otherFeeLabel": "",
@@ -639,13 +639,13 @@
       "previousBalanceLabel": "Month of October",
       "electric": {
         "previous": 0,
-        "current": 1425,
-        "rate": 0
+        "current": 75,
+        "rate": 19
       },
       "water": {
         "previous": 0,
-        "current": 420,
-        "rate": 0
+        "current": 12,
+        "rate": 35
       },
       "otherFee": 0,
       "otherFeeLabel": "",
@@ -670,13 +670,13 @@
       "previousBalanceLabel": "Month of October",
       "electric": {
         "previous": 0,
-        "current": 2470,
-        "rate": 0
+        "current": 130,
+        "rate": 19
       },
       "water": {
         "previous": 0,
-        "current": 560,
-        "rate": 0
+        "current": 16,
+        "rate": 35
       },
       "otherFee": 0,
       "otherFeeLabel": "",
@@ -701,13 +701,13 @@
       "previousBalanceLabel": "Month of October",
       "electric": {
         "previous": 0,
-        "current": 1482,
-        "rate": 0
+        "current": 78,
+        "rate": 19
       },
       "water": {
         "previous": 0,
-        "current": 420,
-        "rate": 0
+        "current": 12,
+        "rate": 35
       },
       "otherFee": 0,
       "otherFeeLabel": "",
@@ -733,13 +733,13 @@
       "previousBalanceLabel": "Month of October",
       "electric": {
         "previous": 0,
-        "current": 1520,
-        "rate": 0
+        "current": 80,
+        "rate": 19
       },
       "water": {
         "previous": 0,
-        "current": 525,
-        "rate": 0
+        "current": 15,
+        "rate": 35
       },
       "otherFee": 0,
       "otherFeeLabel": "",
@@ -1304,6 +1304,822 @@
       "otherFeeLabel": "",
       "paidAmount": 0,
       "updatedAt": "2026-12-03T03:12:08.819Z"
+    },
+    {
+      "id": "bill_2026-12_B1",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_B1",
+      "unitCode": "B1",
+      "displayCode": "B-1",
+      "unitLabel": "Basement 1",
+      "department": "Basement",
+      "tenantId": "ten_B1",
+      "tenantName": "Justine Medina",
+      "rent": 4500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 0,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 1425,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 420,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.538Z"
+    },
+    {
+      "id": "bill_2026-12_B2",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_B2",
+      "unitCode": "B2",
+      "displayCode": "B-2",
+      "unitLabel": "Basement 2",
+      "department": "Basement",
+      "tenantId": "ten_B2",
+      "tenantName": "Caitlin Batilago",
+      "rent": 4500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 4500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.538Z"
+    },
+    {
+      "id": "bill_2026-12_B3",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_B3",
+      "unitCode": "B3",
+      "displayCode": "B-3",
+      "unitLabel": "Basement 3",
+      "department": "Basement",
+      "tenantId": "ten_B3",
+      "tenantName": "Ailyn Mae Sarad",
+      "rent": 4500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 4500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.538Z"
+    },
+    {
+      "id": "bill_2026-12_B4",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_B4",
+      "unitCode": "B4",
+      "displayCode": "B-4",
+      "unitLabel": "Basement 4",
+      "department": "Basement",
+      "tenantId": "ten_1796267517245_n4cb",
+      "tenantName": "MHAM",
+      "rent": 4500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 4500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_B5",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_B5",
+      "unitCode": "B5",
+      "displayCode": "B-5",
+      "unitLabel": "Basement 5",
+      "department": "Basement",
+      "tenantId": "ten_B5",
+      "tenantName": "John Vicariato",
+      "rent": 4500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 4500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_B6",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_B6",
+      "unitCode": "B6",
+      "displayCode": "B-6",
+      "unitLabel": "Basement 6",
+      "department": "Basement",
+      "tenantId": "ten_B6",
+      "tenantName": "John Vicariato (Unit 2)",
+      "rent": 4500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 4500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_GF1",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_GF1",
+      "unitCode": "GF1",
+      "displayCode": "G-1",
+      "unitLabel": "Ground Floor 1",
+      "department": "Ground Floor",
+      "tenantId": "ten_GF1",
+      "tenantName": "Felipa Bolilla",
+      "rent": 7000,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 0,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 2470,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 560,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_GF2",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_GF2",
+      "unitCode": "GF2",
+      "displayCode": "G-2",
+      "unitLabel": "Ground Floor 2",
+      "department": "Ground Floor",
+      "tenantId": "ten_GF2",
+      "tenantName": "Mitch Russel",
+      "rent": 7000,
+      "parkingFee": 500,
+      "parkingVehicleType": "Motorcycle",
+      "previousBalance": 0,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_2F1",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_2F1",
+      "unitCode": "2F1",
+      "displayCode": "2F-1",
+      "unitLabel": "2nd Floor 1",
+      "department": "2nd Floor",
+      "tenantId": "ten_2F1",
+      "tenantName": "Ritchellyn Uy",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 0,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 1482,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 420,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_2F2",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_2F2",
+      "unitCode": "2F2",
+      "displayCode": "2F-2",
+      "unitLabel": "2nd Floor 2",
+      "department": "2nd Floor",
+      "tenantId": "ten_2F2",
+      "tenantName": "Martin Tomal",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_2F3",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_2F3",
+      "unitCode": "2F3",
+      "displayCode": "2F-3",
+      "unitLabel": "2nd Floor 3",
+      "department": "2nd Floor",
+      "tenantId": "ten_2F3",
+      "tenantName": "Oswald Trani",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_2F4",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_2F4",
+      "unitCode": "2F4",
+      "displayCode": "2F-4",
+      "unitLabel": "2nd Floor 4",
+      "department": "2nd Floor",
+      "tenantId": "ten_2F4",
+      "tenantName": "Ma. Elena Malacaste",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_2F5",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_2F5",
+      "unitCode": "2F5",
+      "displayCode": "2F-5",
+      "unitLabel": "2nd Floor 5",
+      "department": "2nd Floor",
+      "tenantId": "ten_2F5",
+      "tenantName": "Regie Ann Mirasol",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_3F1",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_3F1",
+      "unitCode": "3F1",
+      "displayCode": "3F-1",
+      "unitLabel": "3rd Floor 1",
+      "department": "3rd Floor",
+      "tenantId": "ten_3F1",
+      "tenantName": "Morales",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_3F2",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_3F2",
+      "unitCode": "3F2",
+      "displayCode": "3F-2",
+      "unitLabel": "3rd Floor 2",
+      "department": "3rd Floor",
+      "tenantId": "ten_3F2",
+      "tenantName": "Jason Escuido",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_3F3",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_3F3",
+      "unitCode": "3F3",
+      "displayCode": "3F-3",
+      "unitLabel": "3rd Floor 3",
+      "department": "3rd Floor",
+      "tenantId": "ten_3F3",
+      "tenantName": "MS. IRISH",
+      "rent": 7000,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 0,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 2147,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 595,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_3F4",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_3F4",
+      "unitCode": "3F4",
+      "displayCode": "3F-4",
+      "unitLabel": "3rd Floor 4",
+      "department": "3rd Floor",
+      "tenantId": "ten_3F4",
+      "tenantName": "Mark Anthony Villafranca",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_3F5",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_3F5",
+      "unitCode": "3F5",
+      "displayCode": "3F-5",
+      "unitLabel": "3rd Floor 5",
+      "department": "3rd Floor",
+      "tenantId": "ten_3F5",
+      "tenantName": "Francis Panaban",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.539Z"
+    },
+    {
+      "id": "bill_2026-12_4F1",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_4F1",
+      "unitCode": "4F1",
+      "displayCode": "4F-1",
+      "unitLabel": "4th Floor 1",
+      "department": "4th Floor",
+      "tenantId": "ten_4F1",
+      "tenantName": "Dano, Karl Joshua",
+      "rent": 5000,
+      "parkingFee": 500,
+      "parkingVehicleType": "Motorcycle",
+      "previousBalance": 0,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 1520,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 525,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.540Z"
+    },
+    {
+      "id": "bill_2026-12_4F2",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_4F2",
+      "unitCode": "4F2",
+      "displayCode": "4F-2",
+      "unitLabel": "4th Floor 2",
+      "department": "4th Floor",
+      "tenantId": "ten_4F2",
+      "tenantName": "MS. ELIZA MARTINEZ",
+      "rent": 6500,
+      "parkingFee": 1000,
+      "parkingVehicleType": "Sedan / Car",
+      "previousBalance": 0,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 6099,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 700,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.540Z"
+    },
+    {
+      "id": "bill_2026-12_4F3",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_4F3",
+      "unitCode": "4F3",
+      "displayCode": "4F-3",
+      "unitLabel": "4th Floor 3",
+      "department": "4th Floor",
+      "tenantId": "ten_4F3",
+      "tenantName": "Montellano, Calosa",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.540Z"
+    },
+    {
+      "id": "bill_2026-12_4F4",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_4F4",
+      "unitCode": "4F4",
+      "displayCode": "4F-4",
+      "unitLabel": "4th Floor 4",
+      "department": "4th Floor",
+      "tenantId": "ten_4F4",
+      "tenantName": "Liwagon, Marshi Mae",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.540Z"
+    },
+    {
+      "id": "bill_2026-12_4F5",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_4F5",
+      "unitCode": "4F5",
+      "displayCode": "4F-5",
+      "unitLabel": "4th Floor 5",
+      "department": "4th Floor",
+      "tenantId": "ten_4F5",
+      "tenantName": "Bolali, Rombeth",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.540Z"
+    },
+    {
+      "id": "bill_2026-12_4F6",
+      "month": "2026-12",
+      "monthLabel": "December 2026",
+      "billingDate": "01-01-2027",
+      "unitId": "unit_4F6",
+      "unitCode": "4F6",
+      "displayCode": "4F-6",
+      "unitLabel": "4th Floor 6",
+      "department": "4th Floor",
+      "tenantId": "ten_4F6",
+      "tenantName": "Revilla, Yen",
+      "rent": 5500,
+      "parkingFee": 0,
+      "parkingVehicleType": "",
+      "previousBalance": 5500,
+      "previousBalanceLabel": "Month of November",
+      "electric": {
+        "previous": 0,
+        "current": 0,
+        "rate": 19
+      },
+      "water": {
+        "previous": 0,
+        "current": 0,
+        "rate": 35
+      },
+      "unpaidElectric": 0,
+      "unpaidWater": 0,
+      "otherFee": 0,
+      "otherFeeLabel": "",
+      "paidAmount": 0,
+      "updatedAt": "2026-12-16T05:32:50.540Z"
     }
   ],
   "transactions": [
@@ -1560,8 +2376,8 @@
     "evt_sandbox_1796267921218_z8ui"
   ],
   "settings": {
-    "defaultElectricRate": 0,
-    "defaultWaterRate": 0,
+    "defaultElectricRate": 19,
+    "defaultWaterRate": 35,
     "organizationName": "SVC Property & Department Billing",
     "autoGenerateDay": 1
   }

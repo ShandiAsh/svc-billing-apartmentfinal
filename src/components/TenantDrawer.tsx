@@ -5,6 +5,7 @@ import { DepartmentConfig, Tenant, Unit } from '../types';
 interface TenantDrawerProps {
   tenant: Tenant | null;
   units: Unit[];
+  tenants?: Tenant[];
   departments: DepartmentConfig[];
   onClose: () => void;
   onAddFloorBuilding?: () => void;
@@ -23,6 +24,7 @@ interface TenantDrawerProps {
 export const TenantDrawer: React.FC<TenantDrawerProps> = ({
   tenant,
   units,
+  tenants = [],
   departments,
   onClose,
   onAddFloorBuilding,
@@ -41,15 +43,17 @@ export const TenantDrawer: React.FC<TenantDrawerProps> = ({
   const [notes, setNotes] = useState(tenant?.notes || '');
   const [saving, setSaving] = useState(false);
 
+  const isMovingOut = status === 'Moved out';
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fullName.trim()) return;
+    if (!fullName.trim() && !(tenant && isMovingOut)) return;
     setSaving(true);
     try {
       await onSave({
         id: tenant?.id,
-        fullName,
-        unitId: unitId || null,
+        fullName: fullName.trim() || tenant?.fullName || '',
+        unitId: isMovingOut ? null : unitId || null,
         contactNumber,
         email,
         moveInDate,
@@ -94,7 +98,7 @@ export const TenantDrawer: React.FC<TenantDrawerProps> = ({
             </label>
             <input
               type="text"
-              required
+              required={!(tenant && isMovingOut)}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. MS. IRISH"
@@ -119,21 +123,35 @@ export const TenantDrawer: React.FC<TenantDrawerProps> = ({
               )}
             </div>
             <select
-              value={unitId}
+              value={isMovingOut ? '' : unitId}
+              disabled={isMovingOut}
               onChange={(e) => setUnitId(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white disabled:bg-slate-50 disabled:text-slate-500"
             >
-              <option value="">Unassigned</option>
+              <option value="">
+                {isMovingOut ? 'Unassigned (unit will be available)' : 'Unassigned'}
+              </option>
               {departments.map((dept) => {
                 const deptUnits = units.filter((u) => u.department === dept.id);
                 if (deptUnits.length === 0) return null;
                 return (
                   <optgroup key={dept.id} label={dept.id}>
-                    {deptUnits.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.code} · {u.label}
-                      </option>
-                    ))}
+                    {deptUnits.map((u) => {
+                      const occupant = u.tenantId
+                        ? tenants.find((t) => t.id === u.tenantId && t.status === 'Active')
+                        : undefined;
+                      const isCurrent = Boolean(tenant && u.id === tenant.unitId);
+                      const statusNote = isCurrent
+                        ? 'Current'
+                        : occupant
+                          ? `Occupied · ${occupant.fullName}`
+                          : 'Available';
+                      return (
+                        <option key={u.id} value={u.id}>
+                          {u.code} · {u.label} ({statusNote})
+                        </option>
+                      );
+                    })}
                   </optgroup>
                 );
               })}
@@ -191,6 +209,11 @@ export const TenantDrawer: React.FC<TenantDrawerProps> = ({
               <option value="Active">Active</option>
               <option value="Moved out">Moved out</option>
             </select>
+            {isMovingOut && (
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
+                Saving as <strong>Moved out</strong> removes this tenant from the Tenants list and makes their floor/unit available again. All billing records remain unchanged.
+              </p>
+            )}
           </div>
 
           <div>
@@ -220,7 +243,11 @@ export const TenantDrawer: React.FC<TenantDrawerProps> = ({
             disabled={saving}
             className="flex-1 px-4 py-2 text-sm font-medium text-white bg-[#282366] hover:bg-[#1f1b52] disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
           >
-            {saving ? 'Saving...' : 'Save tenant'}
+            {saving
+              ? 'Saving...'
+              : tenant && isMovingOut
+                ? 'Move out & remove'
+                : 'Save tenant'}
           </button>
         </div>
       </form>

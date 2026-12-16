@@ -4,8 +4,10 @@ import { createClient } from '@supabase/supabase-js';
 import {
   Bill,
   computeBill,
+  computeExtraBill,
   DepartmentConfig,
   DepartmentName,
+  ExtraBill,
   formatMonthLabel,
   getPreviousMonthShortName,
   LedgerState,
@@ -448,6 +450,7 @@ function createInitialSeed(): LedgerState {
     units,
     tenants,
     bills,
+    extraBills: [],
     transactions,
     processedStripeEventIds: [],
     settings: {
@@ -535,6 +538,10 @@ class LedgerStore {
   /** Converts legacy subtraction-based seed bills so current holds usage and previous holds past bill reference. */
   private normalizeUtilityBills(): boolean {
     let changed = false;
+    if (!Array.isArray(this.state.extraBills)) {
+      this.state.extraBills = [];
+      changed = true;
+    }
     if (!this.state.settings.defaultElectricRate || this.state.settings.defaultElectricRate <= 0) {
       this.state.settings.defaultElectricRate = 19;
       changed = true;
@@ -912,14 +919,30 @@ class LedgerStore {
     if (input.id) {
       const existing = this.state.tenants.find((t) => t.id === input.id);
       if (existing) {
-        if (existing.unitId && (existing.unitId !== input.unitId || input.status === 'Moved out')) {
+        if (input.status === 'Moved out') {
+          // Make any occupied unit/floor available again and remove the tenant name from the roster,
+          // while keeping all billing records and transactions completely intact.
+          for (const u of this.state.units) {
+            if (u.tenantId === existing.id) {
+              u.tenantId = null;
+            }
+          }
+          this.state.tenants = this.state.tenants.filter((t) => t.id !== existing.id);
+          return {
+            ...existing,
+            unitId: null,
+            status: 'Moved out',
+          };
+        }
+
+        if (existing.unitId && existing.unitId !== input.unitId) {
           const oldUnit = this.state.units.find((u) => u.id === existing.unitId);
           if (oldUnit && oldUnit.tenantId === existing.id) {
             oldUnit.tenantId = null;
           }
         }
         existing.fullName = input.fullName.trim();
-        existing.unitId = input.status === 'Moved out' ? null : input.unitId;
+        existing.unitId = input.unitId;
         existing.contactNumber = input.contactNumber.trim();
         existing.email = input.email.trim();
         existing.moveInDate = input.moveInDate;
@@ -951,6 +974,10 @@ class LedgerStore {
       status: input.status || 'Active',
       notes: input.notes || '',
     };
+
+    if (newTenant.status === 'Moved out') {
+      return newTenant;
+    }
 
     if (newTenant.unitId && newTenant.status === 'Active') {
       const unit = this.state.units.find((u) => u.id === newTenant.unitId);
@@ -1102,6 +1129,72 @@ class LedgerStore {
     return { created, monthLabel };
   }
 
+  /** Re-syncs carry-over unpaid balances from the previous month for all bills in a target month (creating missing bills for occupied units). */
+  syncCarryOverForMonth(
+    month: string,
+    electricRate = this.state.settings.defaultElectricRate || 19,
+    waterRate = this.state.settings.defaultWaterRate || 35
+  ): { created: Bill[]; updated: Bill[]; monthLabel: string } {
+    const { created, monthLabel } = this.generateBillsForMonth(month, electricRate, waterRate);
+    const createdIds = new Set(created.map((b) => b.id));
+    const updated: Bill[] = [];
+
+    for (const bill of this.state.bills) {
+      if (bill.month !== month || createdIds.has(bill.id)) continue;
+      const lastBill = this.findLastBill(bill.unitId, bill.month);
+      if (!lastBill) continue;
+      const carry = this.computeCarryOverFromLastBill(lastBill, bill.tenantId || '');
+      const prevLabel = `Month of ${lastBill.monthLabel.split(' ')[0]}`;
+      const changed =
+        bill.previousBalance !== carry.previousBalance ||
+        bill.previousBalanceLabel !== prevLabel ||
+        (bill.unpaidElectric ?? 0) !== carry.unpaidElectric ||
+        (bill.unpaidWater ?? 0) !== carry.unpaidWater ||
+        bill.electric.previous !== carry.pastElectricBill ||
+        bill.water.previous !== carry.pastWaterBill;
+
+      if (changed) {
+        bill.previousBalance = carry.previousBalance;
+        bill.previousBalanceLabel = prevLabel;
+        bill.electric.previous = carry.pastElectricBill;
+        bill.water.previous = carry.pastWaterBill;
+        bill.unpaidElectric = carry.unpaidElectric;
+        bill.unpaidWater = carry.unpaidWater;
+        bill.updatedAt = new Date().toISOString();
+        updated.push(bill);
+      }
+    }
+
+    return { created, updated, monthLabel };
+  }
+
+  /** Cascades unpaid balance updates forward to any existing later-month bills for the same unit. */
+  private syncSubsequentBillsForUnit(unitId: string, afterMonth: string): number {
+    const unitBills = this.state.bills
+      .filter((b) => b.unitId === unitId)
+      .sort((a, b) => a.month.localeCompare(b.month));
+
+    let synced = 0;
+    for (let i = 0; i < unitBills.length; i++) {
+      const nextBill = unitBills[i];
+      if (nextBill.month <= afterMonth) continue;
+      const prevBill = unitBills[i - 1];
+      if (!prevBill) continue;
+
+      const carry = this.computeCarryOverFromLastBill(prevBill, nextBill.tenantId || '');
+      const prevLabel = `Month of ${prevBill.monthLabel.split(' ')[0]}`;
+      nextBill.previousBalance = carry.previousBalance;
+      nextBill.previousBalanceLabel = prevLabel;
+      nextBill.electric.previous = carry.pastElectricBill;
+      nextBill.water.previous = carry.pastWaterBill;
+      nextBill.unpaidElectric = carry.unpaidElectric;
+      nextBill.unpaidWater = carry.unpaidWater;
+      nextBill.updatedAt = new Date().toISOString();
+      synced++;
+    }
+    return synced;
+  }
+
   /** Re-pull past electric/water bill reference and unpaid electric/water/rent balances from the unit's last bill. */
   refreshPrevious(billId: string): Bill | null {
     const bill = this.state.bills.find((b) => b.id === billId);
@@ -1129,6 +1222,7 @@ class LedgerStore {
     bill.unpaidElectric = carry.unpaidElectric;
     bill.unpaidWater = carry.unpaidWater;
     bill.updatedAt = new Date().toISOString();
+    this.syncSubsequentBillsForUnit(bill.unitId, bill.month);
     return bill;
   }
 
@@ -1189,6 +1283,7 @@ class LedgerStore {
     if (typeof patch.stripeSessionId === 'string') bill.stripeSessionId = patch.stripeSessionId;
 
     bill.updatedAt = new Date().toISOString();
+    this.syncSubsequentBillsForUnit(bill.unitId, bill.month);
     return bill;
   }
 
@@ -1295,6 +1390,8 @@ class LedgerStore {
       this.state.transactions.unshift(autoPayoutTxn);
     }
 
+    this.syncSubsequentBillsForUnit(bill.unitId, bill.month);
+
     return { bill, paymentTxn, autoPayoutTxn };
   }
 
@@ -1349,9 +1446,398 @@ class LedgerStore {
       if (bill) {
         bill.paidAmount = Math.max(0, Math.round((bill.paidAmount - removed.amount) * 100) / 100);
         bill.updatedAt = new Date().toISOString();
+        this.syncSubsequentBillsForUnit(bill.unitId, bill.month);
+      } else if (Array.isArray(this.state.extraBills)) {
+        const extra = this.state.extraBills.find((e) => e.id === removed.billId);
+        if (extra) {
+          extra.paidAmount = Math.max(0, Math.round((extra.paidAmount - removed.amount) * 100) / 100);
+          extra.updatedAt = new Date().toISOString();
+          this.syncSubsequentExtraBills(extra.customerName, extra.category, extra.month);
+        }
       }
     }
     return true;
+  }
+
+  private ensureExtraBillsArray(): ExtraBill[] {
+    if (!Array.isArray(this.state.extraBills)) {
+      this.state.extraBills = [];
+    }
+    return this.state.extraBills;
+  }
+
+  private nextExtraCodeForMonth(month: string): string {
+    const extras = this.ensureExtraBillsArray().filter((e) => e.month === month);
+    let num = extras.length + 1;
+    let code = `EXT-${num}`;
+    while (extras.some((e) => e.code.toUpperCase() === code.toUpperCase())) {
+      num++;
+      code = `EXT-${num}`;
+    }
+    return code;
+  }
+
+  private computeExtraCarryOver(prevExtra: ExtraBill | undefined): {
+    previousBalance: number;
+    unpaidElectric: number;
+    unpaidWater: number;
+    pastElectricBill: number;
+    pastWaterBill: number;
+  } {
+    if (!prevExtra) {
+      return {
+        previousBalance: 0,
+        unpaidElectric: 0,
+        unpaidWater: 0,
+        pastElectricBill: 0,
+        pastWaterBill: 0,
+      };
+    }
+    const prevComputed = computeExtraBill(prevExtra);
+    const pastElectricBill = prevComputed.electricAmount;
+    const pastWaterBill = prevComputed.waterAmount;
+    if (prevComputed.remainingBalance <= 0) {
+      return {
+        previousBalance: 0,
+        unpaidElectric: 0,
+        unpaidWater: 0,
+        pastElectricBill,
+        pastWaterBill,
+      };
+    }
+    const rem = prevComputed.remainingBalance;
+    const unpaidElectric = Math.min(rem, prevComputed.electricAmount);
+    const unpaidWater = Math.min(
+      Math.max(0, Math.round((rem - unpaidElectric) * 100) / 100),
+      prevComputed.waterAmount
+    );
+    const previousBalance = Math.max(
+      0,
+      Math.round((rem - unpaidElectric - unpaidWater) * 100) / 100
+    );
+    return {
+      previousBalance,
+      unpaidElectric: Math.round(unpaidElectric * 100) / 100,
+      unpaidWater: Math.round(unpaidWater * 100) / 100,
+      pastElectricBill,
+      pastWaterBill,
+    };
+  }
+
+  private syncSubsequentExtraBills(
+    customerName: string,
+    category: string,
+    afterMonth: string
+  ): void {
+    const keyName = customerName.trim().toLowerCase();
+    const keyCat = category.trim().toLowerCase();
+    const list = this.ensureExtraBillsArray()
+      .filter(
+        (e) =>
+          e.customerName.trim().toLowerCase() === keyName &&
+          e.category.trim().toLowerCase() === keyCat
+      )
+      .sort((a, b) => a.month.localeCompare(b.month));
+
+    for (let i = 0; i < list.length; i++) {
+      const next = list[i];
+      if (next.month <= afterMonth) continue;
+      const prev = list[i - 1];
+      if (!prev) continue;
+      const carry = this.computeExtraCarryOver(prev);
+      next.previousBalance = carry.previousBalance;
+      next.previousBalanceLabel = `Month of ${prev.monthLabel.split(' ')[0]}`;
+      next.electric.previous = carry.pastElectricBill;
+      next.water.previous = carry.pastWaterBill;
+      next.unpaidElectric = carry.unpaidElectric;
+      next.unpaidWater = carry.unpaidWater;
+      next.updatedAt = new Date().toISOString();
+    }
+  }
+
+  createExtraBill(input: {
+    month: string;
+    customerName: string;
+    category: string;
+    vehicleOrRef?: string;
+    parkingFee?: number;
+    electric?: { previous?: number; current?: number; rate?: number };
+    water?: { previous?: number; current?: number; rate?: number };
+    unpaidElectric?: number;
+    unpaidWater?: number;
+    previousBalance?: number;
+    previousBalanceLabel?: string;
+    otherFee?: number;
+    otherFeeLabel?: string;
+    notes?: string;
+  }): ExtraBill {
+    const extras = this.ensureExtraBillsArray();
+    const month = input.month;
+    const monthLabel = formatMonthLabel(month);
+    const [y, m] = month.split('-').map(Number);
+    const billingDateObj = new Date(y, m, 1);
+    const billingDate = `${String(billingDateObj.getMonth() + 1).padStart(2, '0')}-01-${billingDateObj.getFullYear()}`;
+    const prevMonthShort = getPreviousMonthShortName(month);
+
+    const extra: ExtraBill = {
+      id: `ext_${month}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      month,
+      monthLabel,
+      billingDate,
+      code: this.nextExtraCodeForMonth(month),
+      customerName: input.customerName.trim(),
+      category: input.category.trim() || 'Jeepney Parking',
+      vehicleOrRef: (input.vehicleOrRef || '').trim(),
+      parkingFee: Math.max(0, Number(input.parkingFee) || 0),
+      electric: {
+        previous: Math.max(0, Number(input.electric?.previous) || 0),
+        current: Math.max(0, Number(input.electric?.current) || 0),
+        rate:
+          input.electric && typeof input.electric.rate === 'number'
+            ? Math.max(0, input.electric.rate)
+            : this.state.settings.defaultElectricRate || 19,
+      },
+      water: {
+        previous: Math.max(0, Number(input.water?.previous) || 0),
+        current: Math.max(0, Number(input.water?.current) || 0),
+        rate:
+          input.water && typeof input.water.rate === 'number'
+            ? Math.max(0, input.water.rate)
+            : this.state.settings.defaultWaterRate || 35,
+      },
+      unpaidElectric: Math.max(0, Number(input.unpaidElectric) || 0),
+      unpaidWater: Math.max(0, Number(input.unpaidWater) || 0),
+      previousBalance: Math.max(0, Number(input.previousBalance) || 0),
+      previousBalanceLabel: input.previousBalanceLabel?.trim() || `Month of ${prevMonthShort}`,
+      otherFee: Math.max(0, Number(input.otherFee) || 0),
+      otherFeeLabel: (input.otherFeeLabel || '').trim(),
+      paidAmount: 0,
+      notes: (input.notes || '').trim(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    extras.push(extra);
+    return extra;
+  }
+
+  updateExtraBill(
+    id: string,
+    patch: Partial<{
+      customerName: string;
+      category: string;
+      vehicleOrRef: string;
+      parkingFee: number;
+      electric: { previous?: number; current: number; rate: number };
+      water: { previous?: number; current: number; rate: number };
+      unpaidElectric: number;
+      unpaidWater: number;
+      previousBalance: number;
+      previousBalanceLabel: string;
+      otherFee: number;
+      otherFeeLabel: string;
+      notes: string;
+    }>
+  ): ExtraBill | null {
+    const extras = this.ensureExtraBillsArray();
+    const extra = extras.find((e) => e.id === id);
+    if (!extra) return null;
+
+    if (typeof patch.customerName === 'string' && patch.customerName.trim()) {
+      extra.customerName = patch.customerName.trim();
+    }
+    if (typeof patch.category === 'string' && patch.category.trim()) {
+      extra.category = patch.category.trim();
+    }
+    if (typeof patch.vehicleOrRef === 'string') {
+      extra.vehicleOrRef = patch.vehicleOrRef.trim();
+    }
+    if (typeof patch.parkingFee === 'number') {
+      extra.parkingFee = Math.max(0, patch.parkingFee);
+    }
+    if (patch.electric) {
+      extra.electric = {
+        previous: Math.max(0, Number(patch.electric.previous ?? extra.electric.previous) || 0),
+        current: Math.max(0, Number(patch.electric.current) || 0),
+        rate: Math.max(0, Number(patch.electric.rate) || 0),
+      };
+    }
+    if (patch.water) {
+      extra.water = {
+        previous: Math.max(0, Number(patch.water.previous ?? extra.water.previous) || 0),
+        current: Math.max(0, Number(patch.water.current) || 0),
+        rate: Math.max(0, Number(patch.water.rate) || 0),
+      };
+    }
+    if (typeof patch.unpaidElectric === 'number') {
+      extra.unpaidElectric = Math.max(0, patch.unpaidElectric);
+    }
+    if (typeof patch.unpaidWater === 'number') {
+      extra.unpaidWater = Math.max(0, patch.unpaidWater);
+    }
+    if (typeof patch.previousBalance === 'number') {
+      extra.previousBalance = Math.max(0, patch.previousBalance);
+    }
+    if (typeof patch.previousBalanceLabel === 'string') {
+      extra.previousBalanceLabel = patch.previousBalanceLabel;
+    }
+    if (typeof patch.otherFee === 'number') {
+      extra.otherFee = Math.max(0, patch.otherFee);
+    }
+    if (typeof patch.otherFeeLabel === 'string') {
+      extra.otherFeeLabel = patch.otherFeeLabel;
+    }
+    if (typeof patch.notes === 'string') {
+      extra.notes = patch.notes;
+    }
+
+    extra.updatedAt = new Date().toISOString();
+    this.syncSubsequentExtraBills(extra.customerName, extra.category, extra.month);
+    return extra;
+  }
+
+  deleteExtraBill(id: string): boolean {
+    const extras = this.ensureExtraBillsArray();
+    const idx = extras.findIndex((e) => e.id === id);
+    if (idx === -1) return false;
+    extras.splice(idx, 1);
+    return true;
+  }
+
+  recordExtraPayment(input: {
+    extraBillId: string;
+    amount: number;
+    method: PaymentMethod;
+    receivedBy: string;
+    reference?: string;
+  }): { extraBill: ExtraBill; paymentTxn: Transaction } | null {
+    const extras = this.ensureExtraBillsArray();
+    const extra = extras.find((e) => e.id === input.extraBillId);
+    if (!extra) return null;
+
+    const amount = Math.max(0, Math.round(input.amount * 100) / 100);
+    if (amount <= 0) return null;
+
+    const now = new Date();
+    const paidDateLabel = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}-${now.getFullYear()}`;
+
+    extra.paidAmount = Math.round((extra.paidAmount + amount) * 100) / 100;
+    extra.updatedAt = now.toISOString();
+
+    const paymentTxn: Transaction = {
+      id: `txn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'payment',
+      createdAt: now.toISOString(),
+      month: extra.month,
+      monthLabel: extra.monthLabel,
+      department: 'Extra',
+      unitCode: extra.code,
+      displayCode: extra.code,
+      tenantName: `${extra.customerName} (${extra.category})`,
+      billId: extra.id,
+      amount,
+      stripeFee: 0,
+      netAmount: amount,
+      method: input.method,
+      status: 'Succeeded',
+      receivedBy: input.receivedBy || 'SVC Front Desk',
+      paidDateLabel,
+      reference:
+        input.reference ||
+        `EXT-${extra.code}-${String(Date.now()).slice(-4)}`,
+    };
+
+    this.state.transactions.unshift(paymentTxn);
+    this.syncSubsequentExtraBills(extra.customerName, extra.category, extra.month);
+    return { extraBill: extra, paymentTxn };
+  }
+
+  carryForwardExtraBills(month: string): {
+    created: ExtraBill[];
+    updated: ExtraBill[];
+    monthLabel: string;
+  } {
+    const extras = this.ensureExtraBillsArray();
+    const monthLabel = formatMonthLabel(month);
+    const priorExtras = extras
+      .filter((e) => e.month < month)
+      .sort((a, b) => b.month.localeCompare(a.month));
+
+    // Most recent prior bill per customerName + category
+    const latestByKey = new Map<string, ExtraBill>();
+    for (const prev of priorExtras) {
+      const key = `${prev.customerName.trim().toLowerCase()}::${prev.category.trim().toLowerCase()}`;
+      if (!latestByKey.has(key)) {
+        latestByKey.set(key, prev);
+      }
+    }
+
+    const created: ExtraBill[] = [];
+    const updated: ExtraBill[] = [];
+
+    for (const [key, prev] of latestByKey.entries()) {
+      const carry = this.computeExtraCarryOver(prev);
+      const prevLabel = `Month of ${prev.monthLabel.split(' ')[0]}`;
+      const existing = extras.find(
+        (e) =>
+          e.month === month &&
+          `${e.customerName.trim().toLowerCase()}::${e.category.trim().toLowerCase()}` === key
+      );
+      if (existing) {
+        const changed =
+          existing.previousBalance !== carry.previousBalance ||
+          existing.previousBalanceLabel !== prevLabel ||
+          existing.unpaidElectric !== carry.unpaidElectric ||
+          existing.unpaidWater !== carry.unpaidWater ||
+          existing.electric.previous !== carry.pastElectricBill ||
+          existing.water.previous !== carry.pastWaterBill;
+        if (changed) {
+          existing.previousBalance = carry.previousBalance;
+          existing.previousBalanceLabel = prevLabel;
+          existing.electric.previous = carry.pastElectricBill;
+          existing.water.previous = carry.pastWaterBill;
+          existing.unpaidElectric = carry.unpaidElectric;
+          existing.unpaidWater = carry.unpaidWater;
+          existing.updatedAt = new Date().toISOString();
+          updated.push(existing);
+        }
+      } else {
+        const nextBill = this.createExtraBill({
+          month,
+          customerName: prev.customerName,
+          category: prev.category,
+          vehicleOrRef: prev.vehicleOrRef,
+          parkingFee: prev.parkingFee,
+          electric: {
+            previous: carry.pastElectricBill,
+            current: 0,
+            rate:
+              prev.electric.rate > 0
+                ? prev.electric.rate
+                : this.state.settings.defaultElectricRate || 19,
+          },
+          water: {
+            previous: carry.pastWaterBill,
+            current: 0,
+            rate:
+              prev.water.rate > 0
+                ? prev.water.rate
+                : this.state.settings.defaultWaterRate || 35,
+          },
+          unpaidElectric: carry.unpaidElectric,
+          unpaidWater: carry.unpaidWater,
+          previousBalance: carry.previousBalance,
+          previousBalanceLabel: prevLabel,
+          otherFee: 0,
+          otherFeeLabel: '',
+          notes: prev.notes,
+        });
+        created.push(nextBill);
+      }
+    }
+
+    return { created, updated, monthLabel };
   }
 }
 

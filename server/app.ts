@@ -483,12 +483,13 @@ export async function buildApp(): Promise<express.Express> {
   app.post('/api/tenants', asyncHandler(async (req: Request, res: Response) => {
     const { id, fullName, unitId, contactNumber, email, moveInDate, status, notes } =
       req.body || {};
-    if (typeof fullName !== 'string' || !fullName.trim()) {
+    const isMovingOutExisting = typeof id === 'string' && id.trim().length > 0 && status === 'Moved out';
+    if (!isMovingOutExisting && (typeof fullName !== 'string' || !fullName.trim())) {
       return res.status(400).json({ error: 'Full name is required' });
     }
     const tenant = store.upsertTenant({
       id,
-      fullName,
+      fullName: typeof fullName === 'string' ? fullName : '',
       unitId: unitId || null,
       contactNumber: contactNumber || '',
       email: email || '',
@@ -507,6 +508,21 @@ export async function buildApp(): Promise<express.Express> {
       return res.status(400).json({ error: 'Valid month (YYYY-MM) is required' });
     }
     const result = store.generateBillsForMonth(
+      month,
+      Number(electricRate) > 0 ? Number(electricRate) : undefined,
+      Number(waterRate) > 0 ? Number(waterRate) : undefined
+    );
+    await store.flush();
+    res.json({ ...result, state: store.getState() });
+  }));
+
+  // Sync carry-over unpaid balances from prior month into target month bills (and create any missing bills)
+  app.post('/api/bills/sync-previous', asyncHandler(async (req: Request, res: Response) => {
+    const { month, electricRate, waterRate } = req.body || {};
+    if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
+      return res.status(400).json({ error: 'Valid month (YYYY-MM) is required' });
+    }
+    const result = store.syncCarryOverForMonth(
       month,
       Number(electricRate) > 0 ? Number(electricRate) : undefined,
       Number(waterRate) > 0 ? Number(waterRate) : undefined
@@ -566,6 +582,96 @@ export async function buildApp(): Promise<express.Express> {
     if (!ok) return res.status(404).json({ error: 'Transaction not found' });
     await store.flush();
     res.json({ ok: true, state: store.getState() });
+  }));
+
+  // Extra billing (non-tenant / external business, e.g., jeepney parking, water, electricity)
+  app.post('/api/extra-bills', asyncHandler(async (req: Request, res: Response) => {
+    const {
+      month,
+      customerName,
+      category,
+      vehicleOrRef,
+      parkingFee,
+      electric,
+      water,
+      unpaidElectric,
+      unpaidWater,
+      previousBalance,
+      previousBalanceLabel,
+      otherFee,
+      otherFeeLabel,
+      notes,
+    } = req.body || {};
+
+    if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
+      return res.status(400).json({ error: 'Valid month (YYYY-MM) is required' });
+    }
+    if (typeof customerName !== 'string' || !customerName.trim()) {
+      return res.status(400).json({ error: 'Name / business label is required' });
+    }
+
+    const extraBill = store.createExtraBill({
+      month,
+      customerName,
+      category: typeof category === 'string' && category.trim() ? category : 'Jeepney Parking',
+      vehicleOrRef: typeof vehicleOrRef === 'string' ? vehicleOrRef : '',
+      parkingFee: Number(parkingFee) || 0,
+      electric: electric && typeof electric === 'object' ? electric : undefined,
+      water: water && typeof water === 'object' ? water : undefined,
+      unpaidElectric: Number(unpaidElectric) || 0,
+      unpaidWater: Number(unpaidWater) || 0,
+      previousBalance: Number(previousBalance) || 0,
+      previousBalanceLabel: typeof previousBalanceLabel === 'string' ? previousBalanceLabel : undefined,
+      otherFee: Number(otherFee) || 0,
+      otherFeeLabel: typeof otherFeeLabel === 'string' ? otherFeeLabel : '',
+      notes: typeof notes === 'string' ? notes : '',
+    });
+    await store.flush();
+    res.status(201).json({ extraBill, state: store.getState() });
+  }));
+
+  app.post('/api/extra-bills/carry-forward', asyncHandler(async (req: Request, res: Response) => {
+    const { month } = req.body || {};
+    if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) {
+      return res.status(400).json({ error: 'Valid month (YYYY-MM) is required' });
+    }
+    const result = store.carryForwardExtraBills(month);
+    await store.flush();
+    res.json({ ...result, state: store.getState() });
+  }));
+
+  app.patch('/api/extra-bills/:id', asyncHandler(async (req: Request, res: Response) => {
+    const extraBill = store.updateExtraBill(req.params.id, req.body || {});
+    if (!extraBill) return res.status(404).json({ error: 'Extra bill not found' });
+    await store.flush();
+    res.json({ extraBill, state: store.getState() });
+  }));
+
+  app.delete('/api/extra-bills/:id', asyncHandler(async (req: Request, res: Response) => {
+    const ok = store.deleteExtraBill(req.params.id);
+    if (!ok) return res.status(404).json({ error: 'Extra bill not found' });
+    await store.flush();
+    res.json({ ok: true, state: store.getState() });
+  }));
+
+  app.post('/api/extra-bills/:id/payment', asyncHandler(async (req: Request, res: Response) => {
+    const { amount, method, receivedBy, reference } = req.body || {};
+    const numAmount = Number(amount);
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
+      return res.status(400).json({ error: 'Valid positive amount is required' });
+    }
+    const validMethods: PaymentMethod[] = ['Cash', 'Bank Transfer', 'GCash'];
+    const safeMethod: PaymentMethod = validMethods.includes(method) ? method : 'Cash';
+    const result = store.recordExtraPayment({
+      extraBillId: req.params.id,
+      amount: numAmount,
+      method: safeMethod,
+      receivedBy: typeof receivedBy === 'string' && receivedBy.trim() ? receivedBy.trim() : 'SVC Treasury',
+      reference: typeof reference === 'string' ? reference.trim() : undefined,
+    });
+    if (!result) return res.status(404).json({ error: 'Extra bill not found' });
+    await store.flush();
+    res.json({ ...result, state: store.getState() });
   }));
 
   // Create real Stripe Checkout Session for a bill

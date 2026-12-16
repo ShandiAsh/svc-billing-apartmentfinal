@@ -12,6 +12,7 @@ import {
 
 interface BillDrawerProps {
   bill: BillComputed;
+  previousBill?: BillComputed | null;
   stripeStatus: StripeStatus;
   onClose: () => void;
   onSaveBill: (billId: string, patch: Partial<Bill>) => Promise<void>;
@@ -32,6 +33,7 @@ const PRESET_VEHICLE_OPTIONS = VEHICLE_TYPES.filter((v) => v !== 'Other');
 
 export const BillDrawer: React.FC<BillDrawerProps> = ({
   bill,
+  previousBill = null,
   stripeStatus,
   onClose,
   onSaveBill,
@@ -72,6 +74,8 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
         : '0'
   );
   const [unpaidWater, setUnpaidWater] = useState(String(bill.unpaidWater ?? 0));
+  const [includeUnpaidElectric, setIncludeUnpaidElectric] = useState(true);
+  const [includeUnpaidWater, setIncludeUnpaidWater] = useState(true);
   const [otherFee, setOtherFee] = useState(String(bill.otherFee));
   const [otherLabel, setOtherLabel] = useState(bill.otherFeeLabel);
 
@@ -86,6 +90,7 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  // Reset draft inputs only when switching to a different bill so manual Current inputs are never wiped on sync
   useEffect(() => {
     const nextVehicle = bill.parkingVehicleType?.trim() || '';
     const nextPreset =
@@ -105,6 +110,7 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
           : '0'
     );
     setUnpaidElectric(String(bill.unpaidElectric ?? 0));
+    setIncludeUnpaidElectric(true);
     setWCurr(String(bill.water.current));
     setWRate(
       bill.water.rate > 0
@@ -114,10 +120,19 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
           : '0'
     );
     setUnpaidWater(String(bill.unpaidWater ?? 0));
+    setIncludeUnpaidWater(true);
     setOtherFee(String(bill.otherFee));
     setOtherLabel(bill.otherFeeLabel);
     setCheckoutUrl(bill.stripeCheckoutUrl || '');
-  }, [bill]);
+    setFeedback(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bill.id]);
+
+  useEffect(() => {
+    if (bill.stripeCheckoutUrl) {
+      setCheckoutUrl(bill.stripeCheckoutUrl);
+    }
+  }, [bill.stripeCheckoutUrl]);
 
   const resolvedVehicleType =
     vehicleSelect === 'None'
@@ -125,6 +140,24 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
       : vehicleSelect === 'Other'
         ? customVehicleType.trim() || 'Other'
         : vehicleSelect;
+
+  const prevCarry = (() => {
+    if (!previousBill || previousBill.tenantId !== bill.tenantId || previousBill.remainingBalance <= 0) {
+      return { electric: 0, water: 0, balance: 0 };
+    }
+    const rem = previousBill.remainingBalance;
+    const electric = Math.min(rem, previousBill.electricAmount);
+    const water = Math.min(
+      Math.max(0, Math.round((rem - electric) * 100) / 100),
+      previousBill.waterAmount
+    );
+    const balance = Math.max(0, Math.round((rem - electric - water) * 100) / 100);
+    return {
+      electric: Math.round(electric * 100) / 100,
+      water: Math.round(water * 100) / 100,
+      balance,
+    };
+  })();
 
   const draftBill: BillComputed = computeBill({
     ...bill,
@@ -142,8 +175,8 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
       current: Math.max(0, Number(wCurr) || 0),
       rate: Math.max(0, Number(wRate) || 0),
     },
-    unpaidElectric: Math.max(0, Number(unpaidElectric) || 0),
-    unpaidWater: Math.max(0, Number(unpaidWater) || 0),
+    unpaidElectric: includeUnpaidElectric ? Math.max(0, Number(unpaidElectric) || 0) : 0,
+    unpaidWater: includeUnpaidWater ? Math.max(0, Number(unpaidWater) || 0) : 0,
     otherFee: Math.max(0, Number(otherFee) || 0),
     otherFeeLabel: otherLabel,
   });
@@ -180,16 +213,50 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
         return;
       }
       setPreviousBalance(String(updated.previousBalance));
-      setECurr(String(updated.electric.current));
-      setERate(String(updated.electric.rate || 19));
+      if ((Number(eRate) || 0) <= 0) {
+        setERate(String(updated.electric.rate || 19));
+      }
       setUnpaidElectric(String(updated.unpaidElectric ?? 0));
-      setWCurr(String(updated.water.current));
-      setWRate(String(updated.water.rate || 35));
+      setIncludeUnpaidElectric(true);
+      if ((Number(wRate) || 0) <= 0) {
+        setWRate(String(updated.water.rate || 35));
+      }
       setUnpaidWater(String(updated.unpaidWater ?? 0));
+      setIncludeUnpaidWater(true);
       setFeedback('Pulled unpaid balances from last month.');
     } finally {
       setRefreshing(false);
     }
+  };
+
+  const handleToggleUnpaidElectric = () => {
+    if (!includeUnpaidElectric) {
+      setIncludeUnpaidElectric(true);
+      if ((Number(unpaidElectric) || 0) === 0 && prevCarry.electric > 0) {
+        setUnpaidElectric(String(prevCarry.electric));
+      }
+      return;
+    }
+    if ((Number(unpaidElectric) || 0) === 0 && prevCarry.electric > 0) {
+      setUnpaidElectric(String(prevCarry.electric));
+      return;
+    }
+    setIncludeUnpaidElectric(false);
+  };
+
+  const handleToggleUnpaidWater = () => {
+    if (!includeUnpaidWater) {
+      setIncludeUnpaidWater(true);
+      if ((Number(unpaidWater) || 0) === 0 && prevCarry.water > 0) {
+        setUnpaidWater(String(prevCarry.water));
+      }
+      return;
+    }
+    if ((Number(unpaidWater) || 0) === 0 && prevCarry.water > 0) {
+      setUnpaidWater(String(prevCarry.water));
+      return;
+    }
+    setIncludeUnpaidWater(false);
   };
 
   const handleRecordManual = async () => {
@@ -371,6 +438,17 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
               <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
                 Electricity
               </span>
+              <button
+                type="button"
+                onClick={handleToggleUnpaidElectric}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                  includeUnpaidElectric
+                    ? 'bg-[#282366]/10 border-[#282366]/30 text-[#282366]'
+                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                {includeUnpaidElectric ? 'With unpaid: ON' : 'With unpaid: OFF'}
+              </button>
             </div>
             <div className="grid grid-cols-3 gap-2.5">
               <div>
@@ -408,21 +486,32 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
                   min={0}
                   step="any"
                   value={unpaidElectric}
-                  onChange={(e) => setUnpaidElectric(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                  onChange={(e) => {
+                    setUnpaidElectric(e.target.value);
+                    if ((Number(e.target.value) || 0) > 0) {
+                      setIncludeUnpaidElectric(true);
+                    }
+                  }}
+                  className={`w-full px-2.5 py-1.5 text-sm border rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366] ${
+                    includeUnpaidElectric
+                      ? 'border-slate-200 bg-white text-slate-900'
+                      : 'border-slate-200 bg-slate-50 text-slate-400 line-through'
+                  }`}
                 />
               </div>
             </div>
             <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-slate-100">
               <span className="text-slate-500 tabular-nums">
                 {draftBill.electric.rate > 0
-                  ? `${draftBill.electricUsed.toLocaleString('en-US')} kWh × ₱${draftBill.electric.rate}`
+                  ? `${draftBill.electricUsed.toLocaleString('en-US')} kWh × ₱${draftBill.electric.rate} = ${formatPHP(draftBill.electricCurrentAmount)}`
                   : draftBill.electricCurrentAmount > 0
-                    ? `Manual ${formatPHP(draftBill.electricCurrentAmount)}`
-                    : 'Set kWh & Rate / kWh'}
+                    ? `Current ${formatPHP(draftBill.electricCurrentAmount)}`
+                    : 'Enter Current kWh'}
                 {draftBill.unpaidElectricAmount > 0
                   ? ` + ${formatPHP(draftBill.unpaidElectricAmount)} unpaid`
-                  : ''}
+                  : !includeUnpaidElectric && (Number(unpaidElectric) || 0) > 0
+                    ? ' (unpaid excluded)'
+                    : ''}
               </span>
               <span className="font-semibold text-slate-900 tabular-nums shrink-0">
                 {formatPHP(draftBill.electricAmount)}
@@ -436,6 +525,17 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
               <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
                 Water
               </span>
+              <button
+                type="button"
+                onClick={handleToggleUnpaidWater}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                  includeUnpaidWater
+                    ? 'bg-[#282366]/10 border-[#282366]/30 text-[#282366]'
+                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                {includeUnpaidWater ? 'With unpaid: ON' : 'With unpaid: OFF'}
+              </button>
             </div>
             <div className="grid grid-cols-3 gap-2.5">
               <div>
@@ -473,21 +573,32 @@ export const BillDrawer: React.FC<BillDrawerProps> = ({
                   min={0}
                   step="any"
                   value={unpaidWater}
-                  onChange={(e) => setUnpaidWater(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-200 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
+                  onChange={(e) => {
+                    setUnpaidWater(e.target.value);
+                    if ((Number(e.target.value) || 0) > 0) {
+                      setIncludeUnpaidWater(true);
+                    }
+                  }}
+                  className={`w-full px-2.5 py-1.5 text-sm border rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366] ${
+                    includeUnpaidWater
+                      ? 'border-slate-200 bg-white text-slate-900'
+                      : 'border-slate-200 bg-slate-50 text-slate-400 line-through'
+                  }`}
                 />
               </div>
             </div>
             <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-slate-100">
               <span className="text-slate-500 tabular-nums">
                 {draftBill.water.rate > 0
-                  ? `${draftBill.waterUsed.toLocaleString('en-US')} m³ × ₱${draftBill.water.rate}`
+                  ? `${draftBill.waterUsed.toLocaleString('en-US')} m³ × ₱${draftBill.water.rate} = ${formatPHP(draftBill.waterCurrentAmount)}`
                   : draftBill.waterCurrentAmount > 0
-                    ? `Manual ${formatPHP(draftBill.waterCurrentAmount)}`
-                    : 'Set m³ & Rate / m³'}
+                    ? `Current ${formatPHP(draftBill.waterCurrentAmount)}`
+                    : 'Enter Current m³'}
                 {draftBill.unpaidWaterAmount > 0
                   ? ` + ${formatPHP(draftBill.unpaidWaterAmount)} unpaid`
-                  : ''}
+                  : !includeUnpaidWater && (Number(unpaidWater) || 0) > 0
+                    ? ' (unpaid excluded)'
+                    : ''}
               </span>
               <span className="font-semibold text-slate-900 tabular-nums shrink-0">
                 {formatPHP(draftBill.waterAmount)}

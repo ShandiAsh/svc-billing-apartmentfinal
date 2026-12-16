@@ -110,7 +110,9 @@ function slipParagraphs(
   out.push(textLine(`(For The Month of ${monthOnly})`, {}, true));
   out.push(new Paragraph({ text: '' }));
 
-  out.push(leaderLine('HOUSE RENTAL', fmtNum(bill.rent)));
+  if (bill.department !== 'Extra' || bill.rent > 0) {
+    out.push(leaderLine('HOUSE RENTAL', fmtNum(bill.rent)));
+  }
 
   const fmtInt = (v: number) => Math.round(v).toLocaleString('en-US');
 

@@ -80,16 +80,18 @@ export const BillingSlip: React.FC<BillingSlipProps> = ({
 
       {/* Dotted Leader Line Items */}
       <div className="space-y-1.5">
-        {/* House Rental */}
-        <div className="flex items-baseline">
-          <span className="uppercase tracking-wide text-slate-800 shrink-0">
-            HOUSE RENTAL
-          </span>
-          <span className="receipt-leader" />
-          <span className="font-bold tabular-nums text-slate-900 shrink-0">
-            {fmtNum(bill.rent)}
-          </span>
-        </div>
+        {/* House Rental (omitted for non-tenant Extra bills with 0 rent) */}
+        {(bill.department !== 'Extra' || bill.rent > 0) && (
+          <div className="flex items-baseline">
+            <span className="uppercase tracking-wide text-slate-800 shrink-0">
+              HOUSE RENTAL
+            </span>
+            <span className="receipt-leader" />
+            <span className="font-bold tabular-nums text-slate-900 shrink-0">
+              {fmtNum(bill.rent)}
+            </span>
+          </div>
+        )}
 
         {/* Electric Bill */}
         {bill.electric.rate > 0 || bill.unpaidElectricAmount > 0 ? (

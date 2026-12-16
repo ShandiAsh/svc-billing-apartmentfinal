@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { saveAs } from 'file-saver';
 import {
   Building2,
-  CreditCard,
+  Car,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -12,6 +12,7 @@ import {
   Printer,
   Radio,
   Receipt,
+  RefreshCw,
   Search,
   ShieldCheck,
   Sparkles,
@@ -22,9 +23,9 @@ import { AdminLoginView } from './components/AdminLoginView';
 import { BillDrawer } from './components/BillDrawer';
 import { SVC_LOGO_URL } from './components/BillingSlip';
 import { DepartmentReportsView } from './components/DepartmentReportsView';
+import { ExtraBillingView } from './components/ExtraBillingView';
 import { FloorBuildingDrawer } from './components/FloorBuildingDrawer';
 import { PrintModal } from './components/PrintModal';
-import { StripeAutomationView } from './components/StripeAutomationView';
 import { TenantDrawer } from './components/TenantDrawer';
 import { UnitDrawer } from './components/UnitDrawer';
 import { supabase } from './supabaseClient';
@@ -32,8 +33,11 @@ import {
   Bill,
   BillComputed,
   computeBill,
+  computeExtraBill,
   DepartmentConfig,
   DepartmentName,
+  ExtraBill,
+  extraBillToPrintBill,
   formatMonthLabel,
   formatPHP,
   LedgerState,
@@ -50,7 +54,7 @@ type NavTab =
   | 'units'
   | 'tenants'
   | 'reports'
-  | 'stripe';
+  | 'extra';
 
 const AVAILABLE_MONTHS = [
   '2026-10',
@@ -99,6 +103,7 @@ export default function App() {
   const [electricRate, setElectricRate] = useState('19');
   const [waterRate, setWaterRate] = useState('35');
   const [generating, setGenerating] = useState(false);
+  const [syncingPrevious, setSyncingPrevious] = useState(false);
 
   // Drawers & Modals
   const [editingBillId, setEditingBillId] = useState<string | null>(null);
@@ -357,14 +362,19 @@ export default function App() {
     });
   }, [ledger, tenantsSearch, tenantStatusFilter]);
 
-  const pendingBills = useMemo(() => {
-    return computedBills.filter((b) => b.remainingBalance > 0);
-  }, [computedBills]);
-
   const editingBill = useMemo(() => {
     if (!editingBillId) return null;
     return computedBills.find((b) => b.id === editingBillId) || null;
   }, [computedBills, editingBillId]);
+
+  const editingPreviousBill = useMemo(() => {
+    if (!editingBill) return null;
+    return (
+      computedBills
+        .filter((b) => b.unitId === editingBill.unitId && b.month < editingBill.month)
+        .sort((a, b) => b.month.localeCompare(a.month))[0] || null
+    );
+  }, [computedBills, editingBill]);
 
   const dashboardMetrics = useMemo(() => {
     if (!ledger) {
@@ -419,6 +429,35 @@ export default function App() {
       );
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleSyncPreviousUnpaid = async () => {
+    setSyncingPrevious(true);
+    try {
+      const res = await apiFetch('/api/bills/sync-previous', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          month: selectedMonth,
+          electricRate: Number(electricRate) || 19,
+          waterRate: Number(waterRate) || 35,
+        }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.state) setLedger(data.state);
+      const createdCount = data.created?.length || 0;
+      const updatedCount = data.updated?.length || 0;
+      if (createdCount === 0 && updatedCount === 0) {
+        showToast(`All ${data.monthLabel} bills already reflect the latest unpaid balances.`);
+      } else {
+        showToast(
+          `Synced ${data.monthLabel}: ${updatedCount} updated, ${createdCount} created with prior unpaid balances.`
+        );
+      }
+    } finally {
+      setSyncingPrevious(false);
     }
   };
 
@@ -523,6 +562,11 @@ export default function App() {
     if (!res.ok) return;
     const data = await res.json();
     if (data.state) setLedger(data.state);
+    if (input.id && input.status === 'Moved out') {
+      showToast(
+        `${input.fullName.trim() || 'Tenant'} moved out — unit is now available. Billing records kept.`
+      );
+    }
   };
 
   const handleUpdateDepartment = async (
@@ -594,6 +638,98 @@ export default function App() {
     if (!res.ok) return;
     const data = await res.json();
     if (data.state) setLedger(data.state);
+  };
+
+  const handleCreateExtra = async (input: {
+    month: string;
+    customerName: string;
+    category: string;
+    vehicleOrRef: string;
+    parkingFee: number;
+    electric: { current: number; rate: number };
+    water: { current: number; rate: number };
+    unpaidElectric: number;
+    unpaidWater: number;
+    previousBalance: number;
+    otherFee: number;
+    otherFeeLabel: string;
+    notes: string;
+  }): Promise<ExtraBill | null> => {
+    const res = await apiFetch('/api/extra-bills', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.state) setLedger(data.state);
+    showToast(`Added extra bill for ${input.customerName}.`);
+    return data.extraBill || null;
+  };
+
+  const handleUpdateExtra = async (id: string, patch: Partial<ExtraBill>) => {
+    const res = await apiFetch(`/api/extra-bills/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.state) setLedger(data.state);
+  };
+
+  const handleDeleteExtra = async (id: string) => {
+    const res = await apiFetch(`/api/extra-bills/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.state) setLedger(data.state);
+    showToast('Removed extra billing entry.');
+  };
+
+  const handleRecordExtraPayment = async (input: {
+    extraBillId: string;
+    amount: number;
+    method: PaymentMethod;
+    receivedBy: string;
+  }) => {
+    const res = await apiFetch(
+      `/api/extra-bills/${encodeURIComponent(input.extraBillId)}/payment`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: input.amount,
+          method: input.method,
+          receivedBy: input.receivedBy,
+        }),
+      }
+    );
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.state) setLedger(data.state);
+    showToast(`Recorded ${formatPHP(input.amount)} extra payment.`);
+  };
+
+  const handleCarryForwardExtra = async (month: string) => {
+    const res = await apiFetch('/api/extra-bills/carry-forward', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ month }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.state) setLedger(data.state);
+    const createdCount = data.created?.length || 0;
+    const updatedCount = data.updated?.length || 0;
+    if (createdCount === 0 && updatedCount === 0) {
+      showToast(`No prior extra accounts to carry over into ${data.monthLabel}.`);
+    } else {
+      showToast(
+        `Extra ${data.monthLabel}: ${createdCount} carried over, ${updatedCount} updated.`
+      );
+    }
   };
 
   const handleExportCsv = async (departmentFilter: 'All' | DepartmentName) => {
@@ -724,7 +860,7 @@ export default function App() {
     { id: 'units', label: 'Units', icon: <Building2 className="w-4 h-4" /> },
     { id: 'tenants', label: 'Tenants', icon: <Users className="w-4 h-4" /> },
     { id: 'reports', label: 'Dept Reports', icon: <Receipt className="w-4 h-4" /> },
-    { id: 'stripe', label: 'Stripe & Auto', icon: <CreditCard className="w-4 h-4" /> },
+    { id: 'extra', label: 'Extra', icon: <Car className="w-4 h-4" /> },
   ];
 
   const renderStatusLabel = (status: 'Paid' | 'Partial' | 'Pending') => {
@@ -935,7 +1071,7 @@ export default function App() {
                 {activeTab === 'units' && 'Property'}
                 {activeTab === 'tenants' && 'People'}
                 {activeTab === 'reports' && 'Real-Time Department Ledger'}
-                {activeTab === 'stripe' && 'Stripe Integration & Automation'}
+                {activeTab === 'extra' && 'Extra Billing'}
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight mt-0.5">
                 {activeTab === 'dashboard' && 'Monthly ledger'}
@@ -943,21 +1079,21 @@ export default function App() {
                 {activeTab === 'units' && 'Units'}
                 {activeTab === 'tenants' && 'Tenants'}
                 {activeTab === 'reports' && 'Department reports & payouts'}
-                {activeTab === 'stripe' && 'Stripe billing & payout automation'}
+                {activeTab === 'extra' && formatMonthLabel(selectedMonth)}
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
                 {activeTab === 'dashboard' &&
                   `${formatMonthLabel(selectedMonth)} · ${dashboardMetrics.openBillsCount} of ${monthBills.length} bills still open`}
                 {activeTab === 'billing' &&
-                  'Generate the month, then open a unit to enter electric and water bills, process Stripe payments, or print receipts.'}
+                  'Generate the month, then open a unit to enter electric and water bills, process payments, or print receipts.'}
                 {activeTab === 'units' &&
                   `${dashboardMetrics.occupied} occupied · ${dashboardMetrics.totalUnits - dashboardMetrics.occupied} vacant · ${dashboardMetrics.totalUnits} total`}
                 {activeTab === 'tenants' &&
-                  `${ledger.tenants.filter((t) => t.status === 'Active').length} active · ${ledger.tenants.filter((t) => t.status === 'Moved out').length} moved out`}
+                  `${ledger.tenants.filter((t) => t.status === 'Active').length} active · ${dashboardMetrics.totalUnits - dashboardMetrics.occupied} available units`}
                 {activeTab === 'reports' &&
                   'Instantaneous WebSocket-synced transaction ledger and automated payout controls by department.'}
-                {activeTab === 'stripe' &&
-                  'Configure Stripe Checkout, webhook verification, and automated department payout routing.'}
+                {activeTab === 'extra' &&
+                  'Non-tenant accounts & businesses — jeepney parking, outside vehicles, water, and electricity.'}
               </p>
             </div>
 
@@ -978,15 +1114,26 @@ export default function App() {
               )}
 
               {activeTab === 'dashboard' && (
-                <button
-                  type="button"
-                  disabled={generating}
-                  onClick={handleGenerateBills}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#282366] hover:bg-[#1f1b52] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  {generating ? 'Generating...' : 'Generate bills'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={syncingPrevious}
+                    onClick={handleSyncPreviousUnpaid}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-4 h-4 text-[#282366] ${syncingPrevious ? 'animate-spin' : ''}`} />
+                    {syncingPrevious ? 'Syncing...' : 'Sync prev. unpaid'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={generating}
+                    onClick={handleGenerateBills}
+                    className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#282366] hover:bg-[#1f1b52] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {generating ? 'Generating...' : 'Generate bills'}
+                  </button>
+                </div>
               )}
 
               {activeTab === 'billing' && (
@@ -994,6 +1141,31 @@ export default function App() {
                   type="button"
                   disabled={filteredMonthBills.length === 0}
                   onClick={handlePrintBatchBills}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  Print bills
+                </button>
+              )}
+
+              {activeTab === 'extra' && (
+                <button
+                  type="button"
+                  disabled={
+                    (ledger.extraBills || []).filter((e) => e.month === selectedMonth).length === 0
+                  }
+                  onClick={() => {
+                    const monthExtras = (ledger.extraBills || [])
+                      .filter((e) => e.month === selectedMonth)
+                      .map(computeExtraBill)
+                      .map(extraBillToPrintBill);
+                    if (monthExtras.length > 0) {
+                      setPrintTargets({
+                        title: `${formatMonthLabel(selectedMonth)} Extra Billing`,
+                        bills: monthExtras,
+                      });
+                    }
+                  }}
                   className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
@@ -1235,7 +1407,12 @@ export default function App() {
                               )}
                             </td>
                             <td className="py-3.5 px-4 text-right font-bold text-slate-900 tabular-nums">
-                              {formatPHP(bill.totalDue)}
+                              <div>{formatPHP(bill.totalDue)}</div>
+                              {bill.previousBalance > 0 && (
+                                <div className="text-[11px] text-amber-700 font-normal">
+                                  Prev. Bal: {formatPHP(bill.previousBalance)}
+                                </div>
+                              )}
                             </td>
                             <td className="py-3.5 px-4">{renderStatusLabel(bill.status)}</td>
                             <td className="py-3.5 px-6 text-right">
@@ -1319,15 +1496,27 @@ export default function App() {
                     />
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={generating}
-                    onClick={handleGenerateBills}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#282366] hover:bg-[#1f1b52] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    {generating ? 'Generating...' : 'Generate bills'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={generating}
+                      onClick={handleGenerateBills}
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#282366] hover:bg-[#1f1b52] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      {generating ? 'Generating...' : 'Generate bills'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={syncingPrevious}
+                      onClick={handleSyncPreviousUnpaid}
+                      title="Pull unpaid electric, water, and rent balances from the previous month into all bills for this month"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <RefreshCw className={`w-4 h-4 text-[#282366] ${syncingPrevious ? 'animate-spin' : ''}`} />
+                      Sync unpaid
+                    </button>
+                  </div>
                 </div>
                 <p className="text-xs text-slate-500">
                   Carries forward unpaid electric, water, and remaining balances from the prior month, and calculates Current (kWh / m³) × Rate + Unpaid.
@@ -1823,15 +2012,23 @@ export default function App() {
             />
           )}
 
-          {/* VIEW 6: STRIPE & AUTOMATION */}
-          {activeTab === 'stripe' && (
-            <StripeAutomationView
-              stripeStatus={stripeStatus}
-              departments={ledger.departments}
-              pendingBills={pendingBills}
-              onUpdateDepartment={handleUpdateDepartment}
-              onCreateStripeCheckout={handleCreateStripeCheckout}
-              onTriggerSandboxWebhook={handleTriggerSandboxWebhook}
+          {/* VIEW 6: EXTRA BILLING (NON-TENANT / EXTERNAL BUSINESS) */}
+          {activeTab === 'extra' && (
+            <ExtraBillingView
+              selectedMonth={selectedMonth}
+              availableMonths={AVAILABLE_MONTHS}
+              onSelectMonth={setSelectedMonth}
+              extraBills={ledger.extraBills || []}
+              electricRate={electricRate}
+              waterRate={waterRate}
+              onChangeElectricRate={setElectricRate}
+              onChangeWaterRate={setWaterRate}
+              onCreateExtra={handleCreateExtra}
+              onUpdateExtra={handleUpdateExtra}
+              onDeleteExtra={handleDeleteExtra}
+              onRecordExtraPayment={handleRecordExtraPayment}
+              onCarryForwardExtra={handleCarryForwardExtra}
+              onPrintExtraBills={(title, bills) => setPrintTargets({ title, bills })}
             />
           )}
         </div>
@@ -1841,6 +2038,7 @@ export default function App() {
       {editingBill && (
         <BillDrawer
           bill={editingBill}
+          previousBill={editingPreviousBill}
           stripeStatus={stripeStatus}
           onClose={() => setEditingBillId(null)}
           onSaveBill={handleSaveBill}
@@ -1864,6 +2062,7 @@ export default function App() {
         <TenantDrawer
           tenant={editingTenant}
           units={ledger.units}
+          tenants={ledger.tenants}
           departments={ledger.departments}
           onClose={() => setEditingTenant(undefined)}
           onAddFloorBuilding={() => setAddingFloorBuilding(true)}
