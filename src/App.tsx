@@ -16,6 +16,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import { SVC_LOGO_URL } from './components/BillingSlip';
 import { DepartmentReportsView } from './components/DepartmentReportsView';
 import { ExtraBillingView } from './components/ExtraBillingView';
 import { FloorBuildingDrawer } from './components/FloorBuildingDrawer';
+import { MonthPicker } from './components/MonthPicker';
 import { PrintModal } from './components/PrintModal';
 import { TenantDrawer } from './components/TenantDrawer';
 import { UnitDrawer } from './components/UnitDrawer';
@@ -34,7 +36,6 @@ import {
   BillComputed,
   computeBill,
   computeExtraBill,
-  DepartmentConfig,
   DepartmentName,
   ExtraBill,
   extraBillToPrintBill,
@@ -42,7 +43,6 @@ import {
   formatPHP,
   LedgerState,
   PaymentMethod,
-  PayoutMode,
   StripeStatus,
   Tenant,
   Unit,
@@ -55,14 +55,6 @@ type NavTab =
   | 'tenants'
   | 'reports'
   | 'extra';
-
-const AVAILABLE_MONTHS = [
-  '2026-10',
-  '2026-11',
-  '2026-12',
-  '2027-01',
-  '2027-02',
-];
 
 export default function App() {
   // Admin session (verified via HttpOnly cookie + optional in-memory Bearer token)
@@ -89,7 +81,10 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
-  const [selectedMonth, setSelectedMonth] = useState('2026-11');
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  });
   const [deptFilter, setDeptFilter] = useState<'All' | DepartmentName>('All');
   const [dashboardSearch, setDashboardSearch] = useState('');
   const [dashboardStatusFilter, setDashboardStatusFilter] = useState<'all' | 'Paid' | 'Partial' | 'Pending'>('all');
@@ -98,6 +93,8 @@ export default function App() {
   const [unitOccupancyFilter, setUnitOccupancyFilter] = useState<'all' | 'occupied' | 'vacant'>('all');
   const [tenantsSearch, setTenantsSearch] = useState('');
   const [tenantStatusFilter, setTenantStatusFilter] = useState<'all' | 'Active' | 'Moved out'>('all');
+  const [confirmClearTenantsHistory, setConfirmClearTenantsHistory] = useState(false);
+  const [clearingTenantsHistory, setClearingTenantsHistory] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [electricRate, setElectricRate] = useState('19');
@@ -569,18 +566,20 @@ export default function App() {
     }
   };
 
-  const handleUpdateDepartment = async (
-    id: DepartmentName,
-    patch: Partial<DepartmentConfig>
-  ) => {
-    const res = await apiFetch(`/api/departments/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data.state) setLedger(data.state);
+  const handleClearAllTenantsHistory = async () => {
+    setClearingTenantsHistory(true);
+    try {
+      const res = await apiFetch('/api/tenants/history', {
+        method: 'DELETE',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.state) setLedger(data.state);
+      setConfirmClearTenantsHistory(false);
+      showToast('Deleted all tenants, tenant bills, and payment history.');
+    } finally {
+      setClearingTenantsHistory(false);
+    }
   };
 
   const handleAddFloorBuilding = async (input: {
@@ -588,7 +587,6 @@ export default function App() {
     code: string;
     managerName: string;
     bankAccountLabel: string;
-    payoutMode: PayoutMode;
     unitCount: number;
     unitPrefix: string;
     monthlyRent: number;
@@ -1091,7 +1089,7 @@ export default function App() {
                 {activeTab === 'tenants' &&
                   `${ledger.tenants.filter((t) => t.status === 'Active').length} active · ${dashboardMetrics.totalUnits - dashboardMetrics.occupied} available units`}
                 {activeTab === 'reports' &&
-                  'Instantaneous WebSocket-synced transaction ledger and automated payout controls by department.'}
+                  'Instantaneous WebSocket-synced transaction ledger and payout controls by department.'}
                 {activeTab === 'extra' &&
                   'Non-tenant accounts & businesses — jeepney parking, outside vehicles, water, and electricity.'}
               </p>
@@ -1100,17 +1098,11 @@ export default function App() {
             {/* Right-aligned Contextual Controls */}
             <div className="flex flex-wrap items-center gap-3">
               {(activeTab === 'dashboard' || activeTab === 'reports') && (
-                <select
+                <MonthPicker
                   value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(e.target.value)}
-                  className="px-3.5 py-2 text-sm font-medium bg-white border border-slate-200 rounded-lg text-slate-800 cursor-pointer"
-                >
-                  {AVAILABLE_MONTHS.map((m) => (
-                    <option key={m} value={m}>
-                      {formatMonthLabel(m)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSelectedMonth}
+                  ariaLabel="Select month"
+                />
               )}
 
               {activeTab === 'dashboard' && (
@@ -1455,17 +1447,12 @@ export default function App() {
                     <label className="block text-xs font-medium text-slate-600 mb-1.5">
                       Month
                     </label>
-                    <select
+                    <MonthPicker
                       value={selectedMonth}
-                      onChange={(e) => setSelectedMonth(e.target.value)}
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-                    >
-                      {AVAILABLE_MONTHS.map((m) => (
-                        <option key={m} value={m}>
-                          {formatMonthLabel(m)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setSelectedMonth}
+                      className="w-full"
+                      ariaLabel="Select billing month"
+                    />
                   </div>
 
                   <div>
@@ -1898,7 +1885,7 @@ export default function App() {
                   ))}
                 </div>
 
-                <div className="flex items-center gap-3 w-full sm:w-auto">
+                <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
                   <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
                     {filteredTenants.length} of {ledger.tenants.length}
                   </span>
@@ -1923,8 +1910,48 @@ export default function App() {
                       </button>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    disabled={
+                      clearingTenantsHistory ||
+                      (ledger.tenants.length === 0 &&
+                        ledger.bills.length === 0 &&
+                        ledger.transactions.filter((t) => t.department !== 'Extra').length === 0)
+                    }
+                    onClick={() => setConfirmClearTenantsHistory(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 disabled:opacity-40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete all history
+                  </button>
                 </div>
               </div>
+
+              {confirmClearTenantsHistory && (
+                <div className="px-6 py-3.5 bg-rose-50 border-b border-rose-200 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-rose-800 font-medium">
+                    Delete all tenants, tenant bills, and payment history? All floors and units will remain intact and marked Vacant.
+                  </p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={clearingTenantsHistory}
+                      onClick={() => setConfirmClearTenantsHistory(false)}
+                      className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={clearingTenantsHistory}
+                      onClick={handleClearAllTenantsHistory}
+                      className="px-3 py-1.5 text-xs font-medium text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+                    >
+                      {clearingTenantsHistory ? 'Deleting...' : 'Confirm delete all'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -2004,7 +2031,6 @@ export default function App() {
               selectedMonth={selectedMonth}
               stripeStatus={stripeStatus}
               wsConnected={wsConnected}
-              onUpdateDepartment={handleUpdateDepartment}
               onExecutePayout={handleExecutePayout}
               onDeleteTransaction={handleDeleteTransaction}
               onPrintBillById={handlePrintBillById}
@@ -2016,7 +2042,6 @@ export default function App() {
           {activeTab === 'extra' && (
             <ExtraBillingView
               selectedMonth={selectedMonth}
-              availableMonths={AVAILABLE_MONTHS}
               onSelectMonth={setSelectedMonth}
               extraBills={ledger.extraBills || []}
               electricRate={electricRate}

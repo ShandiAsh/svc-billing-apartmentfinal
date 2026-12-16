@@ -157,18 +157,25 @@ export async function buildApp(): Promise<express.Express> {
   const SESSION_COOKIE_NAME = 'svc_admin_session';
   const SESSION_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
-  function setSessionCookie(res: Response, token: string): void {
-    res.setHeader(
-      'Set-Cookie',
-      `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_COOKIE_MAX_AGE_SECONDS}; HttpOnly; Secure; SameSite=None; Partitioned`
-    );
+  function isHttpsRequest(req: Request): boolean {
+    if (req.secure) return true;
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    if (typeof forwardedProto === 'string') {
+      return forwardedProto.split(',')[0].trim().toLowerCase() === 'https';
+    }
+    return false;
   }
 
-  function clearSessionCookie(res: Response): void {
-    res.setHeader(
-      'Set-Cookie',
-      `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
-    );
+  function setSessionCookie(req: Request, res: Response, token: string): void {
+    const base = `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_COOKIE_MAX_AGE_SECONDS}; HttpOnly`;
+    const attrs = isHttpsRequest(req) ? `${base}; Secure; SameSite=None; Partitioned` : base;
+    res.setHeader('Set-Cookie', attrs);
+  }
+
+  function clearSessionCookie(req: Request, res: Response): void {
+    const base = `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly`;
+    const attrs = isHttpsRequest(req) ? `${base}; Secure; SameSite=None; Partitioned` : base;
+    res.setHeader('Set-Cookie', attrs);
   }
 
   function parseCookieHeader(cookieHeader: string | undefined, name: string): string | null {
@@ -240,7 +247,7 @@ export async function buildApp(): Promise<express.Express> {
     const session = verifyAdminToken(auth.token);
     if (!session) {
       if (auth.source === 'cookie') {
-        clearSessionCookie(res);
+        clearSessionCookie(req, res);
       }
       res.status(401).json({ error: 'Invalid or expired admin session' });
       return;
@@ -253,19 +260,19 @@ export async function buildApp(): Promise<express.Express> {
   }
 
   // Admin auth status (public — returns only non-sensitive status & provided username)
-  app.get('/api/auth/status', (req: Request, res: Response) => {
+  app.get('/api/auth/status', asyncHandler(async (req: Request, res: Response) => {
+    const envCreds = getEnvAdminCredentials();
+    const claimed = envCreds ? null : await store.refreshAdminCredential();
     const auth = extractSessionAuth(req);
     const session = auth ? verifyAdminToken(auth.token) : null;
     if (auth?.source === 'cookie') {
       if (session) {
         // Refresh sliding 30-day cookie window on valid visit/refresh
-        setSessionCookie(res, auth.token);
+        setSessionCookie(req, res, auth.token);
       } else {
-        clearSessionCookie(res);
+        clearSessionCookie(req, res);
       }
     }
-    const envCreds = getEnvAdminCredentials();
-    const claimed = store.getAdminCredential();
     const needsSetup = !envCreds && !claimed;
     const adminUsername = envCreds
       ? envCreds.username
@@ -279,11 +286,11 @@ export async function buildApp(): Promise<express.Express> {
       needsSetup,
       adminUsername,
     });
-  });
+  }));
 
   // One-time first-run admin setup (locked once claimed or when ADMIN_PASSWORD is set)
   app.post('/api/auth/setup', asyncHandler(async (req: Request, res: Response) => {
-    if (getEnvAdminCredentials() || store.getAdminCredential()) {
+    if (getEnvAdminCredentials() || (await store.refreshAdminCredential())) {
       return res.status(409).json({
         error: 'Admin credentials are already configured. Please sign in.',
       });
@@ -300,7 +307,7 @@ export async function buildApp(): Promise<express.Express> {
     const passwordHash = hashPassword(password);
     const record = await store.claimAdminCredential(resolvedUsername, passwordHash);
     const token = issueAdminToken(record.username);
-    setSessionCookie(res, token);
+    setSessionCookie(req, res, token);
     return res.status(201).json({
       token,
       username: record.username,
@@ -308,7 +315,7 @@ export async function buildApp(): Promise<express.Express> {
   }));
 
   // Admin sign in (no registration — provided admin account only)
-  app.post('/api/auth/login', (req: Request, res: Response) => {
+  app.post('/api/auth/login', asyncHandler(async (req: Request, res: Response) => {
     const ip = req.ip || 'unknown';
     const now = Date.now();
     const entry = loginAttempts.get(ip);
@@ -324,7 +331,7 @@ export async function buildApp(): Promise<express.Express> {
     }
 
     const envCreds = getEnvAdminCredentials();
-    const claimed = store.getAdminCredential();
+    const claimed = envCreds ? null : await store.refreshAdminCredential();
 
     if (!envCreds && !claimed) {
       return res.status(409).json({
@@ -365,12 +372,12 @@ export async function buildApp(): Promise<express.Express> {
 
     loginAttempts.delete(ip);
     const token = issueAdminToken(resolvedUsername);
-    setSessionCookie(res, token);
+    setSessionCookie(req, res, token);
     return res.json({
       token,
       username: resolvedUsername,
     });
-  });
+  }));
 
   // Admin sign out (revokes current token and clears HttpOnly cookie)
   app.post('/api/auth/logout', (req: Request, res: Response) => {
@@ -382,7 +389,7 @@ export async function buildApp(): Promise<express.Express> {
     const cookieToken = parseCookieHeader(req.headers.cookie, SESSION_COOKIE_NAME);
     if (bearer) revokeAdminToken(bearer);
     if (cookieToken) revokeAdminToken(cookieToken);
-    clearSessionCookie(res);
+    clearSessionCookie(req, res);
     return res.json({ ok: true });
   });
 
@@ -493,6 +500,13 @@ export async function buildApp(): Promise<express.Express> {
     });
     await store.flush();
     res.json({ tenant, state: store.getState() });
+  }));
+
+  // Delete all tenants history (tenants, tenant bills, and tenant payment/payout history; keeps units & floors vacant)
+  app.delete('/api/tenants/history', asyncHandler(async (_req: Request, res: Response) => {
+    store.clearAllTenantsHistory();
+    await store.flush();
+    res.json({ ok: true, state: store.getState() });
   }));
 
   // Generate bills for a month

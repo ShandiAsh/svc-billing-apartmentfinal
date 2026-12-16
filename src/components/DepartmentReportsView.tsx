@@ -12,7 +12,6 @@ import {
   DepartmentConfig,
   DepartmentName,
   formatPHP,
-  PayoutMode,
   StripeStatus,
   Transaction,
 } from '../types';
@@ -24,10 +23,6 @@ interface DepartmentReportsViewProps {
   selectedMonth: string;
   stripeStatus: StripeStatus;
   wsConnected: boolean;
-  onUpdateDepartment: (
-    id: DepartmentName,
-    patch: Partial<DepartmentConfig>
-  ) => Promise<void>;
   onExecutePayout: (input: {
     department: DepartmentName;
     amount: number;
@@ -46,7 +41,6 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
   selectedMonth,
   stripeStatus,
   wsConnected,
-  onUpdateDepartment,
   onExecutePayout,
   onDeleteTransaction,
   onPrintBillById,
@@ -184,7 +178,7 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
             {formatPHP(totals.paidOut)}
           </div>
           <div className="text-xs text-slate-500 mt-1">
-            Automated &amp; manual settlements
+            Department settlements &amp; releases
           </div>
         </div>
 
@@ -215,7 +209,7 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
               Department Real-Time Payout Matrix
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Balances update instantly on Stripe webhooks and cash/bank receipts. Configure payout automation per department.
+              Balances update instantly on Stripe webhooks and cash/bank receipts.
             </p>
           </div>
           <button
@@ -233,7 +227,6 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <th className="py-3 px-6">Department</th>
-                <th className="py-3 px-4">Automation Rule</th>
                 <th className="py-3 px-4 text-right">Collected</th>
                 <th className="py-3 px-4 text-right">Stripe Fees</th>
                 <th className="py-3 px-4 text-right">Paid Out</th>
@@ -249,21 +242,6 @@ export const DepartmentReportsView: React.FC<DepartmentReportsViewProps> = ({
                     <div className="text-xs text-slate-500 mt-0.5">
                       {d.config.code} · {d.config.bankAccountLabel}
                     </div>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <select
-                      value={d.config.payoutMode}
-                      onChange={(e) =>
-                        onUpdateDepartment(d.config.id, {
-                          payoutMode: e.target.value as PayoutMode,
-                        })
-                      }
-                      className="px-2.5 py-1.5 text-xs font-medium border border-slate-200 rounded-lg bg-white text-slate-700"
-                    >
-                      <option value="instant">Instant Auto-Payout</option>
-                      <option value="daily_batch">Daily Batch</option>
-                      <option value="manual">Manual Release</option>
-                    </select>
                   </td>
                   <td className="py-3.5 px-4 text-right font-medium text-slate-900 tabular-nums">
                     {formatPHP(d.grossCollected)}

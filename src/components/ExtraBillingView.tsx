@@ -19,6 +19,7 @@ import {
   formatPHP,
   PaymentMethod,
 } from '../types';
+import { MonthPicker } from './MonthPicker';
 
 const EXTRA_CATEGORIES = [
   'Jeepney Parking',
@@ -32,7 +33,6 @@ const EXTRA_CATEGORIES = [
 
 interface ExtraBillingViewProps {
   selectedMonth: string;
-  availableMonths: string[];
   onSelectMonth: (month: string) => void;
   extraBills: ExtraBill[];
   electricRate: string;
@@ -68,7 +68,6 @@ interface ExtraBillingViewProps {
 
 export const ExtraBillingView: React.FC<ExtraBillingViewProps> = ({
   selectedMonth,
-  availableMonths,
   onSelectMonth,
   extraBills,
   electricRate,
@@ -175,17 +174,12 @@ export const ExtraBillingView: React.FC<ExtraBillingViewProps> = ({
             <label className="block text-xs font-medium text-slate-600 mb-1.5">
               Month
             </label>
-            <select
+            <MonthPicker
               value={selectedMonth}
-              onChange={(e) => onSelectMonth(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
-            >
-              {availableMonths.map((m) => (
-                <option key={m} value={m}>
-                  {formatMonthLabel(m)}
-                </option>
-              ))}
-            </select>
+              onChange={onSelectMonth}
+              className="w-full"
+              ariaLabel="Select extra billing month"
+            />
           </div>
 
           <div>
@@ -497,7 +491,6 @@ export const ExtraBillingView: React.FC<ExtraBillingViewProps> = ({
         <ExtraBillDrawer
           key={editingExtra?.id || `new-extra-${selectedMonth}`}
           selectedMonth={selectedMonth}
-          availableMonths={availableMonths}
           extra={editingExtra}
           previousExtra={priorExtraForEditing}
           defaultElectricRate={defaultElectricRate}
@@ -529,7 +522,6 @@ export const ExtraBillingView: React.FC<ExtraBillingViewProps> = ({
 
 interface ExtraBillDrawerProps {
   selectedMonth: string;
-  availableMonths: string[];
   extra: ExtraBillComputed | null;
   previousExtra: ExtraBillComputed | null;
   defaultElectricRate: number;
@@ -565,7 +557,6 @@ const PRESET_CATEGORIES = EXTRA_CATEGORIES.filter((c) => c !== 'Other');
 
 const ExtraBillDrawer: React.FC<ExtraBillDrawerProps> = ({
   selectedMonth,
-  availableMonths,
   extra,
   previousExtra,
   defaultElectricRate,
@@ -781,17 +772,12 @@ const ExtraBillDrawer: React.FC<ExtraBillDrawerProps> = ({
               <label className="block text-xs font-medium text-slate-600 mb-1">
                 Month
               </label>
-              <select
+              <MonthPicker
                 value={month}
-                onChange={(e) => setMonth(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#282366]/20 focus:border-[#282366]"
-              >
-                {availableMonths.map((m) => (
-                  <option key={m} value={m}>
-                    {formatMonthLabel(m)}
-                  </option>
-                ))}
-              </select>
+                onChange={setMonth}
+                className="w-full"
+                ariaLabel="Select month for new extra bill"
+              />
             </div>
           )}
 

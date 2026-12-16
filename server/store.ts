@@ -94,356 +94,58 @@ function createInitialSeed(): LedgerState {
     rent: number;
     parking: number;
     vehicleType?: string;
-    tenantName: string | null;
-    contact?: string;
   }> = [
     // Basement (B1 - B6)
-    { code: 'B1', displayCode: 'B-1', label: 'Basement 1', department: 'Basement', rent: 4500, parking: 0, tenantName: 'Justine Medina', contact: '09171234501' },
-    { code: 'B2', displayCode: 'B-2', label: 'Basement 2', department: 'Basement', rent: 4500, parking: 0, tenantName: 'Caitlin Batilago', contact: '09171234502' },
-    { code: 'B3', displayCode: 'B-3', label: 'Basement 3', department: 'Basement', rent: 4500, parking: 0, tenantName: 'Ailyn Mae Sarad', contact: '09171234503' },
-    { code: 'B4', displayCode: 'B-4', label: 'Basement 4', department: 'Basement', rent: 4500, parking: 0, tenantName: null },
-    { code: 'B5', displayCode: 'B-5', label: 'Basement 5', department: 'Basement', rent: 4500, parking: 0, tenantName: 'John Vicariato', contact: '09171234505' },
-    { code: 'B6', displayCode: 'B-6', label: 'Basement 6', department: 'Basement', rent: 4500, parking: 0, tenantName: 'John Vicariato (Unit 2)', contact: '09171234505' },
+    { code: 'B1', displayCode: 'B-1', label: 'Basement 1', department: 'Basement', rent: 4500, parking: 0 },
+    { code: 'B2', displayCode: 'B-2', label: 'Basement 2', department: 'Basement', rent: 4500, parking: 0 },
+    { code: 'B3', displayCode: 'B-3', label: 'Basement 3', department: 'Basement', rent: 4500, parking: 0 },
+    { code: 'B4', displayCode: 'B-4', label: 'Basement 4', department: 'Basement', rent: 4500, parking: 0 },
+    { code: 'B5', displayCode: 'B-5', label: 'Basement 5', department: 'Basement', rent: 4500, parking: 0 },
+    { code: 'B6', displayCode: 'B-6', label: 'Basement 6', department: 'Basement', rent: 4500, parking: 0 },
 
     // Ground Floor (GF1 - GF2)
-    { code: 'GF1', displayCode: 'G-1', label: 'Ground Floor 1', department: 'Ground Floor', rent: 7000, parking: 0, tenantName: 'Felipa Bolilla', contact: '09182345601' },
-    { code: 'GF2', displayCode: 'G-2', label: 'Ground Floor 2', department: 'Ground Floor', rent: 7000, parking: 500, vehicleType: 'Motorcycle', tenantName: 'Mitch Russel', contact: '09182345602' },
+    { code: 'GF1', displayCode: 'G-1', label: 'Ground Floor 1', department: 'Ground Floor', rent: 7000, parking: 0 },
+    { code: 'GF2', displayCode: 'G-2', label: 'Ground Floor 2', department: 'Ground Floor', rent: 7000, parking: 500, vehicleType: 'Motorcycle' },
 
     // 2nd Floor (2F1 - 2F5)
-    { code: '2F1', displayCode: '2F-1', label: '2nd Floor 1', department: '2nd Floor', rent: 5500, parking: 0, tenantName: 'Ritchellyn Uy', contact: '09193456701' },
-    { code: '2F2', displayCode: '2F-2', label: '2nd Floor 2', department: '2nd Floor', rent: 5500, parking: 0, tenantName: 'Martin Tomal', contact: '09193456702' },
-    { code: '2F3', displayCode: '2F-3', label: '2nd Floor 3', department: '2nd Floor', rent: 5500, parking: 0, tenantName: 'Oswald Trani', contact: '09193456703' },
-    { code: '2F4', displayCode: '2F-4', label: '2nd Floor 4', department: '2nd Floor', rent: 5500, parking: 0, tenantName: 'Ma. Elena Malacaste', contact: '09193456704' },
-    { code: '2F5', displayCode: '2F-5', label: '2nd Floor 5', department: '2nd Floor', rent: 5500, parking: 0, tenantName: 'Regie Ann Mirasol', contact: '09193456705' },
+    { code: '2F1', displayCode: '2F-1', label: '2nd Floor 1', department: '2nd Floor', rent: 5500, parking: 0 },
+    { code: '2F2', displayCode: '2F-2', label: '2nd Floor 2', department: '2nd Floor', rent: 5500, parking: 0 },
+    { code: '2F3', displayCode: '2F-3', label: '2nd Floor 3', department: '2nd Floor', rent: 5500, parking: 0 },
+    { code: '2F4', displayCode: '2F-4', label: '2nd Floor 4', department: '2nd Floor', rent: 5500, parking: 0 },
+    { code: '2F5', displayCode: '2F-5', label: '2nd Floor 5', department: '2nd Floor', rent: 5500, parking: 0 },
 
     // 3rd Floor (3F1 - 3F5)
-    { code: '3F1', displayCode: '3F-1', label: '3rd Floor 1', department: '3rd Floor', rent: 5500, parking: 0, tenantName: 'Morales', contact: '09204567801' },
-    { code: '3F2', displayCode: '3F-2', label: '3rd Floor 2', department: '3rd Floor', rent: 5500, parking: 0, tenantName: 'Jason Escuido', contact: '09204567802' },
-    { code: '3F3', displayCode: '3F-3', label: '3rd Floor 3', department: '3rd Floor', rent: 7000, parking: 0, tenantName: 'MS. IRISH', contact: '09204567803' },
-    { code: '3F4', displayCode: '3F-4', label: '3rd Floor 4', department: '3rd Floor', rent: 5500, parking: 0, tenantName: 'Mark Anthony Villafranca', contact: '09204567804' },
-    { code: '3F5', displayCode: '3F-5', label: '3rd Floor 5', department: '3rd Floor', rent: 5500, parking: 0, tenantName: 'Francis Panaban', contact: '09204567805' },
+    { code: '3F1', displayCode: '3F-1', label: '3rd Floor 1', department: '3rd Floor', rent: 5500, parking: 0 },
+    { code: '3F2', displayCode: '3F-2', label: '3rd Floor 2', department: '3rd Floor', rent: 5500, parking: 0 },
+    { code: '3F3', displayCode: '3F-3', label: '3rd Floor 3', department: '3rd Floor', rent: 7000, parking: 0 },
+    { code: '3F4', displayCode: '3F-4', label: '3rd Floor 4', department: '3rd Floor', rent: 5500, parking: 0 },
+    { code: '3F5', displayCode: '3F-5', label: '3rd Floor 5', department: '3rd Floor', rent: 5500, parking: 0 },
 
     // 4th Floor (4F1 - 4F6)
-    { code: '4F1', displayCode: '4F-1', label: '4th Floor 1', department: '4th Floor', rent: 5000, parking: 500, vehicleType: 'Motorcycle', tenantName: 'Dano, Karl Joshua', contact: '09215678901' },
-    { code: '4F2', displayCode: '4F-2', label: '4th Floor 2', department: '4th Floor', rent: 6500, parking: 1000, vehicleType: 'Sedan / Car', tenantName: 'MS. ELIZA MARTINEZ', contact: '09215678902' },
-    { code: '4F3', displayCode: '4F-3', label: '4th Floor 3', department: '4th Floor', rent: 5500, parking: 0, tenantName: 'Montellano, Calosa', contact: '09215678903' },
-    { code: '4F4', displayCode: '4F-4', label: '4th Floor 4', department: '4th Floor', rent: 5500, parking: 0, tenantName: 'Liwagon, Marshi Mae', contact: '09215678904' },
-    { code: '4F5', displayCode: '4F-5', label: '4th Floor 5', department: '4th Floor', rent: 5500, parking: 0, tenantName: 'Bolali, Rombeth', contact: '09215678905' },
-    { code: '4F6', displayCode: '4F-6', label: '4th Floor 6', department: '4th Floor', rent: 5500, parking: 0, tenantName: 'Revilla, Yen', contact: '09215678906' },
+    { code: '4F1', displayCode: '4F-1', label: '4th Floor 1', department: '4th Floor', rent: 5000, parking: 500, vehicleType: 'Motorcycle' },
+    { code: '4F2', displayCode: '4F-2', label: '4th Floor 2', department: '4th Floor', rent: 6500, parking: 1000, vehicleType: 'Sedan / Car' },
+    { code: '4F3', displayCode: '4F-3', label: '4th Floor 3', department: '4th Floor', rent: 5500, parking: 0 },
+    { code: '4F4', displayCode: '4F-4', label: '4th Floor 4', department: '4th Floor', rent: 5500, parking: 0 },
+    { code: '4F5', displayCode: '4F-5', label: '4th Floor 5', department: '4th Floor', rent: 5500, parking: 0 },
+    { code: '4F6', displayCode: '4F-6', label: '4th Floor 6', department: '4th Floor', rent: 5500, parking: 0 },
   ];
 
-  const units: Unit[] = [];
+  const units: Unit[] = unitRoster.map((item) => ({
+    id: `unit_${item.code}`,
+    code: item.code,
+    displayCode: item.displayCode,
+    label: item.label,
+    department: item.department,
+    monthlyRent: item.rent,
+    defaultParkingFee: item.parking,
+    parkingVehicleType: item.vehicleType || '',
+    notes: '',
+    tenantId: null,
+  }));
+
   const tenants: Tenant[] = [];
-
-  unitRoster.forEach((item, idx) => {
-    const unitId = `unit_${item.code}`;
-    let tenantId: string | null = null;
-    if (item.tenantName) {
-      tenantId = `ten_${item.code}`;
-      tenants.push({
-        id: tenantId,
-        fullName: item.tenantName,
-        unitId,
-        contactNumber: item.contact || '',
-        email: '',
-        moveInDate: '2026-06-01',
-        status: 'Active',
-        notes: '',
-      });
-    }
-    units.push({
-      id: unitId,
-      code: item.code,
-      displayCode: item.displayCode,
-      label: item.label,
-      department: item.department,
-      monthlyRent: item.rent,
-      defaultParkingFee: item.parking,
-      parkingVehicleType: item.vehicleType || '',
-      notes: '',
-      tenantId,
-    });
-  });
-
-  // Seed November 2026 bills matching the attached paper invoice template (3F-3 Ms. Irish & 4F-2 Ms. Eliza Martinez)
-  // plus active department units so all 5 departments have rich initial ledger data
-  const bills: Bill[] = [
-    {
-      id: 'bill_2026-11_3F3',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      billingDate: '12-01-2026',
-      unitId: 'unit_3F3',
-      unitCode: '3F3',
-      displayCode: '3F-3',
-      unitLabel: '3rd Floor 3',
-      department: '3rd Floor',
-      tenantId: 'ten_3F3',
-      tenantName: 'MS. IRISH',
-      rent: 7000,
-      parkingFee: 0,
-      previousBalance: 0,
-      previousBalanceLabel: 'Month of October',
-      electric: { previous: 0, current: 113, rate: 19 },
-      water: { previous: 0, current: 17, rate: 35 },
-      unpaidElectric: 0,
-      unpaidWater: 0,
-      otherFee: 0,
-      otherFeeLabel: '',
-      paidAmount: 0,
-      updatedAt: '2026-12-01T08:00:00.000Z',
-    },
-    {
-      id: 'bill_2026-11_4F2',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      billingDate: '12-01-2026',
-      unitId: 'unit_4F2',
-      unitCode: '4F2',
-      displayCode: '4F-2',
-      unitLabel: '4th Floor 2',
-      department: '4th Floor',
-      tenantId: 'ten_4F2',
-      tenantName: 'MS. ELIZA MARTINEZ',
-      rent: 6500,
-      parkingFee: 1000,
-      parkingVehicleType: 'Sedan / Car',
-      previousBalance: 59869,
-      previousBalanceLabel: 'Month of October',
-      electric: { previous: 0, current: 321, rate: 19 },
-      water: { previous: 0, current: 20, rate: 35 },
-      unpaidElectric: 0,
-      unpaidWater: 0,
-      otherFee: 0,
-      otherFeeLabel: '',
-      paidAmount: 0,
-      updatedAt: '2026-12-01T08:00:00.000Z',
-    },
-    {
-      id: 'bill_2026-11_B1',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      billingDate: '12-01-2026',
-      unitId: 'unit_B1',
-      unitCode: 'B1',
-      displayCode: 'B-1',
-      unitLabel: 'Basement 1',
-      department: 'Basement',
-      tenantId: 'ten_B1',
-      tenantName: 'Justine Medina',
-      rent: 4500,
-      parkingFee: 0,
-      previousBalance: 0,
-      previousBalanceLabel: 'Month of October',
-      electric: { previous: 0, current: 75, rate: 19 },
-      water: { previous: 0, current: 12, rate: 35 },
-      unpaidElectric: 0,
-      unpaidWater: 0,
-      otherFee: 0,
-      otherFeeLabel: '',
-      paidAmount: 6345,
-      updatedAt: '2026-12-01T09:15:00.000Z',
-    },
-    {
-      id: 'bill_2026-11_GF1',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      billingDate: '12-01-2026',
-      unitId: 'unit_GF1',
-      unitCode: 'GF1',
-      displayCode: 'G-1',
-      unitLabel: 'Ground Floor 1',
-      department: 'Ground Floor',
-      tenantId: 'ten_GF1',
-      tenantName: 'Felipa Bolilla',
-      rent: 7000,
-      parkingFee: 0,
-      previousBalance: 0,
-      previousBalanceLabel: 'Month of October',
-      electric: { previous: 0, current: 130, rate: 19 },
-      water: { previous: 0, current: 16, rate: 35 },
-      unpaidElectric: 0,
-      unpaidWater: 0,
-      otherFee: 0,
-      otherFeeLabel: '',
-      paidAmount: 10030,
-      updatedAt: '2026-12-01T10:30:00.000Z',
-    },
-    {
-      id: 'bill_2026-11_2F1',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      billingDate: '12-01-2026',
-      unitId: 'unit_2F1',
-      unitCode: '2F1',
-      displayCode: '2F-1',
-      unitLabel: '2nd Floor 1',
-      department: '2nd Floor',
-      tenantId: 'ten_2F1',
-      tenantName: 'Ritchellyn Uy',
-      rent: 5500,
-      parkingFee: 0,
-      previousBalance: 0,
-      previousBalanceLabel: 'Month of October',
-      electric: { previous: 0, current: 78, rate: 19 },
-      water: { previous: 0, current: 12, rate: 35 },
-      unpaidElectric: 0,
-      unpaidWater: 0,
-      otherFee: 0,
-      otherFeeLabel: '',
-      paidAmount: 7402,
-      updatedAt: '2026-12-01T11:05:00.000Z',
-    },
-    {
-      id: 'bill_2026-11_4F1',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      billingDate: '12-01-2026',
-      unitId: 'unit_4F1',
-      unitCode: '4F1',
-      displayCode: '4F-1',
-      unitLabel: '4th Floor 1',
-      department: '4th Floor',
-      tenantId: 'ten_4F1',
-      tenantName: 'Dano, Karl Joshua',
-      rent: 5000,
-      parkingFee: 500,
-      parkingVehicleType: 'Motorcycle',
-      previousBalance: 0,
-      previousBalanceLabel: 'Month of October',
-      electric: { previous: 0, current: 80, rate: 19 },
-      water: { previous: 0, current: 15, rate: 35 },
-      unpaidElectric: 0,
-      unpaidWater: 0,
-      otherFee: 0,
-      otherFeeLabel: '',
-      paidAmount: 7545,
-      updatedAt: '2026-12-01T14:20:00.000Z',
-    },
-  ];
-
-  const transactions: Transaction[] = [
-    {
-      id: 'txn_seed_b1',
-      type: 'payment',
-      createdAt: '2026-12-01T09:15:00.000Z',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      department: 'Basement',
-      unitId: 'unit_B1',
-      unitCode: 'B1',
-      displayCode: 'B-1',
-      tenantName: 'Justine Medina',
-      billId: 'bill_2026-11_B1',
-      amount: 6345,
-      stripeFee: 0,
-      netAmount: 6345,
-      method: 'Cash',
-      status: 'Succeeded',
-      receivedBy: 'SVC Front Desk',
-      paidDateLabel: '12-01-2026',
-      reference: 'OR-20261201-01',
-    },
-    {
-      id: 'txn_seed_gf1',
-      type: 'payment',
-      createdAt: '2026-12-01T10:30:00.000Z',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      department: 'Ground Floor',
-      unitId: 'unit_GF1',
-      unitCode: 'GF1',
-      displayCode: 'G-1',
-      tenantName: 'Felipa Bolilla',
-      billId: 'bill_2026-11_GF1',
-      amount: 10030,
-      stripeFee: 355.98,
-      netAmount: 9674.02,
-      method: 'Stripe Card',
-      status: 'Succeeded',
-      stripePaymentIntentId: 'pi_3QRxGF1SvcLedger01',
-      receivedBy: 'Stripe Checkout',
-      paidDateLabel: '12-01-2026',
-      reference: 'STR-GF1-8831',
-    },
-    {
-      id: 'txn_seed_gf1_payout',
-      type: 'payout',
-      createdAt: '2026-12-01T10:30:05.000Z',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      department: 'Ground Floor',
-      amount: 9674.02,
-      stripeFee: 0,
-      netAmount: 9674.02,
-      method: 'Stripe Payout',
-      status: 'Succeeded',
-      stripePayoutId: 'po_1QRxGF1DeptPayout',
-      receivedBy: 'BPI Ground Wing ••8831',
-      paidDateLabel: '12-01-2026',
-      reference: 'AUTO-PO-GF-01',
-    },
-    {
-      id: 'txn_seed_2f1',
-      type: 'payment',
-      createdAt: '2026-12-01T11:05:00.000Z',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      department: '2nd Floor',
-      unitId: 'unit_2F1',
-      unitCode: '2F1',
-      displayCode: '2F-1',
-      tenantName: 'Ritchellyn Uy',
-      billId: 'bill_2026-11_2F1',
-      amount: 7402,
-      stripeFee: 266.67,
-      netAmount: 7135.33,
-      method: 'Stripe Link',
-      status: 'Succeeded',
-      stripePaymentIntentId: 'pi_3QRx2F1SvcLedger02',
-      receivedBy: 'Stripe Link',
-      paidDateLabel: '12-01-2026',
-      reference: 'STR-2F1-4490',
-    },
-    {
-      id: 'txn_seed_2f1_payout',
-      type: 'payout',
-      createdAt: '2026-12-01T11:05:04.000Z',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      department: '2nd Floor',
-      amount: 7135.33,
-      stripeFee: 0,
-      netAmount: 7135.33,
-      method: 'Stripe Payout',
-      status: 'Succeeded',
-      stripePayoutId: 'po_1QRx2F1DeptPayout',
-      receivedBy: 'Metrobank 2F Dept ••4490',
-      paidDateLabel: '12-01-2026',
-      reference: 'AUTO-PO-2F-01',
-    },
-    {
-      id: 'txn_seed_4f1',
-      type: 'payment',
-      createdAt: '2026-12-01T14:20:00.000Z',
-      month: '2026-11',
-      monthLabel: 'November 2026',
-      department: '4th Floor',
-      unitId: 'unit_4F1',
-      unitCode: '4F1',
-      displayCode: '4F-1',
-      tenantName: 'Dano, Karl Joshua',
-      billId: 'bill_2026-11_4F1',
-      amount: 7545,
-      stripeFee: 0,
-      netAmount: 7545,
-      method: 'Bank Transfer',
-      status: 'Succeeded',
-      receivedBy: 'Treasury Desk',
-      paidDateLabel: '12-01-2026',
-      reference: 'BDO-4F1-1904',
-    },
-  ];
+  const bills: Bill[] = [];
+  const transactions: Transaction[] = [];
 
   return {
     departments,
@@ -619,6 +321,38 @@ class LedgerStore {
   }
 
   getAdminCredential(): AdminCredentialRecord | null {
+    return this.adminAuth;
+  }
+
+  async refreshAdminCredential(): Promise<AdminCredentialRecord | null> {
+    if (this.adminAuth) return this.adminAuth;
+    this.loadAdminAuth();
+    if (this.adminAuth) return this.adminAuth;
+    const supabase = getSupabaseAdmin();
+    if (supabase) {
+      try {
+        const { data: authRow, error: authErr } = await supabase
+          .from('admin_auth')
+          .select('username, password_hash, claimed_at')
+          .eq('id', 1)
+          .maybeSingle();
+        if (
+          !authErr &&
+          authRow &&
+          typeof authRow.username === 'string' &&
+          typeof authRow.password_hash === 'string' &&
+          authRow.password_hash.includes(':')
+        ) {
+          this.adminAuth = {
+            username: authRow.username.trim(),
+            passwordHash: authRow.password_hash,
+            claimedAt: authRow.claimed_at || new Date().toISOString(),
+          };
+        }
+      } catch {
+        // Optional Supabase admin_auth table not provisioned
+      }
+    }
     return this.adminAuth;
   }
 
@@ -994,6 +728,18 @@ class LedgerStore {
     return newTenant;
   }
 
+  clearAllTenantsHistory(): void {
+    this.state.tenants = [];
+    this.state.bills = [];
+    this.state.transactions = this.state.transactions.filter(
+      (t) => t.department === 'Extra'
+    );
+    this.state.processedStripeEventIds = [];
+    for (const unit of this.state.units) {
+      unit.tenantId = null;
+    }
+  }
+
   /** Most recent earlier bill for a unit ("YYYY-MM" sorts correctly as text). */
   private findLastBill(unitId: string, month: string): Bill | undefined {
     return this.state.bills
@@ -1364,31 +1110,7 @@ class LedgerStore {
       this.state.processedStripeEventIds.push(input.stripeEventId);
     }
 
-    // Automated Department Payout when payoutMode === 'instant'
-    let autoPayoutTxn: Transaction | null = null;
-    if (deptConfig && deptConfig.payoutMode === 'instant' && netAmount > 0) {
-      autoPayoutTxn = {
-        id: `txn_po_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        type: 'payout',
-        createdAt: new Date(now.getTime() + 150).toISOString(),
-        month: bill.month,
-        monthLabel: bill.monthLabel,
-        department: bill.department,
-        amount: netAmount,
-        stripeFee: 0,
-        netAmount,
-        method: isStripe ? 'Stripe Payout' : 'Bank Payout',
-        status: 'Succeeded',
-        stripePayoutId: isStripe
-          ? `po_auto_${Math.random().toString(36).slice(2, 10)}`
-          : undefined,
-        isSandbox: input.isSandbox,
-        receivedBy: deptConfig.stripeDestinationId || deptConfig.bankAccountLabel,
-        paidDateLabel,
-        reference: `AUTO-PO-${deptConfig.code.replace('DEPT-', '')}-${String(Date.now()).slice(-4)}`,
-      };
-      this.state.transactions.unshift(autoPayoutTxn);
-    }
+    const autoPayoutTxn: Transaction | null = null;
 
     this.syncSubsequentBillsForUnit(bill.unitId, bill.month);
 
@@ -1406,7 +1128,9 @@ class LedgerStore {
   }): Transaction {
     const deptConfig = this.state.departments.find((d) => d.id === input.department);
     const now = new Date();
-    const month = input.month || '2026-11';
+    const month =
+      input.month ||
+      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const paidDateLabel = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(
       now.getDate()
     ).padStart(2, '0')}-${now.getFullYear()}`;

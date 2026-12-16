@@ -1,7 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { Building2, X } from 'lucide-react';
-import { PayoutMode } from '../types';
-
 interface FloorBuildingDrawerProps {
   onClose: () => void;
   onSave: (input: {
@@ -9,7 +7,6 @@ interface FloorBuildingDrawerProps {
     code: string;
     managerName: string;
     bankAccountLabel: string;
-    payoutMode: PayoutMode;
     unitCount: number;
     unitPrefix: string;
     monthlyRent: number;
@@ -41,7 +38,6 @@ export const FloorBuildingDrawer: React.FC<FloorBuildingDrawerProps> = ({
   const [codeTouched, setCodeTouched] = useState(false);
   const [managerName, setManagerName] = useState('');
   const [bankAccountLabel, setBankAccountLabel] = useState('');
-  const [payoutMode, setPayoutMode] = useState<PayoutMode>('instant');
   const [unitCount, setUnitCount] = useState('4');
   const [monthlyRent, setMonthlyRent] = useState('5500');
   const [defaultParkingFee, setDefaultParkingFee] = useState('0');
@@ -88,7 +84,6 @@ export const FloorBuildingDrawer: React.FC<FloorBuildingDrawerProps> = ({
         code: deptCode,
         managerName: managerName.trim(),
         bankAccountLabel: bankAccountLabel.trim(),
-        payoutMode,
         unitCount: parsedUnitCount,
         unitPrefix,
         monthlyRent: Math.max(0, Number(monthlyRent) || 0),
@@ -153,36 +148,20 @@ export const FloorBuildingDrawer: React.FC<FloorBuildingDrawerProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Department code
-              </label>
-              <input
-                type="text"
-                value={deptCode}
-                onChange={(e) => {
-                  setCodeTouched(true);
-                  setCustomCode(e.target.value);
-                }}
-                placeholder="DEPT-5F"
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Payout rule
-              </label>
-              <select
-                value={payoutMode}
-                onChange={(e) => setPayoutMode(e.target.value as PayoutMode)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-              >
-                <option value="instant">Instant Auto-Payout</option>
-                <option value="daily_batch">Daily Batch</option>
-                <option value="manual">Manual Release</option>
-              </select>
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Department code
+            </label>
+            <input
+              type="text"
+              value={deptCode}
+              onChange={(e) => {
+                setCodeTouched(true);
+                setCustomCode(e.target.value);
+              }}
+              placeholder="DEPT-5F"
+              className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
